@@ -188,6 +188,9 @@ export async function getOnepagerListadoKpis(): Promise<OnepagerListadoRow[]> {
           IF(${esVentaSql("ventaNoventa")}, PersonasPorTicket, 0)
         )                                                        AS tickets_comprados
       FROM ${TICKETS}
+      -- Devueltos fuera (2026-11-23): la ticketera no los cuenta como venta.
+      -- GLO206 daba 58.245.500 contra 58.178.900 de PT (2 devueltos, 66.600).
+      WHERE EsDevuelto IS NOT TRUE
       GROUP BY EventoID
     ),
     ffbb_agg AS (
@@ -322,6 +325,7 @@ function ticketsCte() {
     FROM ${TICKETS} a
       LEFT JOIN ${CATEGORY} b ON a.EventoID = b.EventoID
     WHERE a.EventoID = @eventoId
+      AND a.EsDevuelto IS NOT TRUE  -- devueltos no son venta (cuadra con PT)
     GROUP BY
       a.EventoID, NombreID, FechaEvento, ventaNoventa,
       PuntoVenta, MedioPago, Categoria, TipoProducto,
@@ -385,7 +389,7 @@ function baseCte() {
         SUM(a.Precio - IFNULL(Descuento, 0)) AS Venta,
         b.CategoriaEvento
       FROM ${TICKETS} a LEFT JOIN ${CATEGORY} b ON a.EventoID = b.EventoID
-      WHERE a.EventoID = @eventoId
+      WHERE a.EventoID = @eventoId AND a.EsDevuelto IS NOT TRUE
       GROUP BY a.EventoID, NombreID, FechaEvento, ventaNoventa, PuntoVenta, MedioPago,
                Categoria, TipoProducto, Devuelto, Quemado, b.CategoriaEvento
     )
