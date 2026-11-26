@@ -6,6 +6,7 @@ import StandardMultiFilter, {
   type StandardFilterOption,
 } from "@/components/filters/StandardMultiFilter";
 import FilterConflictNotice from "@/components/filters/FilterConflictNotice";
+import VistasRapidas from "@/components/marketing/VistasRapidas";
 import { useQueryFiltros } from "@/components/filters/useQueryFiltros";
 import { disponibles, enConflicto, opcionesVisibles } from "@/lib/filters/facetas";
 import {
@@ -251,6 +252,14 @@ export default function CurvasFilters({
 
   return (
     <section className="flex flex-col gap-4">
+      {/* Vistas rápidas: atajos por marca que escriben solo Categoría de evento */}
+      <VistasRapidas
+        events={events}
+        country={country}
+        seleccion={sel.categorias}
+        onSelect={(cats) => setFaceta("categorias", cats)}
+      />
+
       {/* Fila 1: universo de eventos (facetas encadenadas) + tipo de ticket */}
       <div className="flex flex-wrap items-end gap-3">
         {FACETS.map((f) => {

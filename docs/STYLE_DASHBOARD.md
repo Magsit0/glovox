@@ -413,6 +413,14 @@ focus:border-[#9F99F8] focus:ring-1 focus:ring-[#9F99F8]
 
 Leading `Search` icon (`w-4 h-4 text-[#999999]`) absolute-positioned.
 
+### Quick views (one-click shortcuts)
+
+Optional row above the filter bar with shortcuts that set **one** filter in a click (e.g. `/marketing/curvas` › "Vistas rápidas": one group per event brand writing Categoría de evento; logic in `lib/marketing/vistasRapidas.ts`, UI in `components/marketing/VistasRapidas.tsx`).
+
+- A shortcut writes only its filter, like any other control (rule 2). It is "on" when that filter equals exactly what it writes; pressing it again clears the filter.
+- Values that move over time ("current season") are resolved from the data, never hard-coded.
+- Look: label `font-sans text-xs text-[var(--ink-muted)]`; each group `h-9 rounded-lg border border-[var(--divider)] bg-[var(--surface)]`, segments split by `border-l border-[var(--divider)]`. An entity brand color is allowed **only as an accent** (leading `w-2 h-2` dot, active border, active tint), with tint and ink computed by `chroma-js` so the ink keeps ≥ 4.5:1 on the tint.
+
 ### Reset / clear all
 
 - Style: ghost button with `X` icon — `flex items-center gap-1 px-2 py-2 text-sm text-[#666666] hover:text-[#333333]`.

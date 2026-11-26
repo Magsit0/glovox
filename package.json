@@ -25,6 +25,7 @@
     "test:atribucion": "tsx lib/marketing/atribucion.checks.ts",
     "test:dias-evento": "tsx lib/marketing/diasEvento.checks.ts",
     "test:filtros": "tsx lib/filters/facetas.checks.ts",
+    "test:vistas-rapidas": "tsx lib/marketing/vistasRapidas.checks.ts",
     "audit:atribucion": "dotenv -e .env.local -- tsx scripts/audit-atribucion.ts"
   },
   "dependencies": {
