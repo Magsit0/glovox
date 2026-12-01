@@ -67,7 +67,7 @@ import {
   type CanalFact,
   type FacturacionMes,
 } from "@/lib/inversion-medios/facturacion";
-import { esDiaEvento, tituloDiaEvento } from "@/lib/inversion-medios/evento";
+import { addDiasIso, esDiaEvento, tituloDiaEvento } from "@/lib/inversion-medios/evento";
 import {
   campanaKey,
   describirRegla,
@@ -847,22 +847,52 @@ export default function InversionMediosPanel({
   }, [rows, dataIdx, view, dias]);
 
   // ---------- KPIs del tramo visible ----------
+  // La varianza y el % de ejecución comparan plan y real solo hasta el último
+  // día COMPLETO con gasto (`corteReal`), no el plan de todo el tramo: la vista
+  // abre en hoy − 2, así que el tramo trae ~2 días con real y semanas de plan
+  // futuro, y real − plan salía siempre "bajo el plan". Hoy queda fuera aunque
+  // el mart ya traiga algo: es gasto de medio día contra el plan del día entero
+  // (la celda de hoy también se marca parcial).
+  const corteReal = useMemo(() => {
+    if (!realMaxFecha) return "";
+    const ayer = addDiasIso(hoy, -1);
+    return realMaxFecha < ayer ? realMaxFecha : ayer;
+  }, [hoy, realMaxFecha]);
+
   const kpis = useMemo(() => {
     let plan = 0;
+    let planTrans = 0;
     let real = 0;
+    let realTrans = 0;
     let na = 0;
+    let naTrans = 0;
     for (const r of rowsTot) {
       for (let j = view.a; j <= view.b && j < r.days.length; j++) {
         const c = r.days[j];
-        if (c.plan != null) plan += c.plan;
-        if (c.real != null) real += c.real;
+        const trans = dias[j] <= corteReal;
+        if (c.plan != null) {
+          plan += c.plan;
+          if (trans) planTrans += c.plan;
+        }
+        if (c.real != null) {
+          real += c.real;
+          if (trans) realTrans += c.real;
+        }
       }
     }
     for (let j = view.a; j <= view.b && j < dias.length; j++) {
-      na += noAtribuidoByFecha.get(dias[j])?.gastoUsd ?? 0;
+      const g = noAtribuidoByFecha.get(dias[j])?.gastoUsd ?? 0;
+      na += g;
+      if (dias[j] <= corteReal) naTrans += g;
     }
-    return { plan, real, na };
-  }, [rowsTot, view, dias, noAtribuidoByFecha]);
+    const ultimo = Math.min(view.b, dias.length - 1);
+    // Algún día visible ya está completo / todo el tramo visible lo está.
+    const conReal = dias.length > 0 && view.a <= ultimo && dias[view.a] <= corteReal;
+    const completo = conReal && dias[ultimo] <= corteReal;
+    // " al 30 nov" solo cuando el corte cae dentro del tramo visible.
+    const corte = conReal && !completo ? ` al ${fmtDiaCorto(corteReal)}` : "";
+    return { plan, planTrans, real, realTrans, na, naTrans, conReal, corte };
+  }, [rowsTot, view, dias, noAtribuidoByFecha, corteReal]);
 
   // ---------- Desglose por canal del tramo visible ----------
   // El gasto real trae split por plataforma en cada celda (y en no-atribuido);
@@ -1063,12 +1093,35 @@ export default function InversionMediosPanel({
       {/* Resumen del tramo visible: KPIs globales o desglose por canal */}
       {modo === "resumen" ? (
         <div className="grid grid-cols-2 gap-6 md:grid-cols-4">
-          <Kpi label={`Plan · ${rangoLabel}`} value={fmtUsd(kpis.plan)} />
-          <Kpi label={`Real · ${rangoLabel}`} value={fmtUsd(kpis.real)} />
           <Kpi
-            label="Varianza (real − plan)"
-            value={fmtUsd(kpis.real - kpis.plan)}
-            tone={kpis.real > kpis.plan ? "neg" : "pos"}
+            label={`Plan · ${rangoLabel}`}
+            value={fmtUsd(kpis.plan)}
+            hint={kpis.corte ? `${fmtUsd(kpis.planTrans)}${kpis.corte}` : undefined}
+          />
+          <Kpi
+            label={`Real · ${rangoLabel}`}
+            value={fmtUsd(kpis.real)}
+            hint={kpis.corte ? `${fmtUsd(kpis.realTrans)}${kpis.corte}` : undefined}
+          />
+          <Kpi
+            label="Varianza (real − plan a la fecha)"
+            value={kpis.conReal ? fmtUsd(kpis.realTrans - kpis.planTrans) : "—"}
+            tone={
+              !kpis.conReal || (kpis.planTrans === 0 && kpis.realTrans === 0)
+                ? undefined
+                : kpis.realTrans > kpis.planTrans
+                  ? "neg"
+                  : "pos"
+            }
+            hint={
+              !kpis.conReal
+                ? "tramo programado, aún sin días completos"
+                : kpis.planTrans === 0 && kpis.realTrans === 0
+                  ? "sin plan ni gasto a la fecha"
+                  : kpis.corte
+                    ? `${kpis.realTrans > kpis.planTrans ? "sobre" : "bajo"} el plan${kpis.corte}`
+                    : undefined
+            }
           />
           <Kpi
             label="No atribuido"
@@ -1081,7 +1134,14 @@ export default function InversionMediosPanel({
           />
         </div>
       ) : (
-        <CanalResumen canal={canal} rangoLabel={rangoLabel} noAtribuido={kpis.na} />
+        <CanalResumen
+          canal={canal}
+          rangoLabel={rangoLabel}
+          noAtribuido={kpis.na}
+          planTrans={kpis.planTrans}
+          realTrans={kpis.realTrans + kpis.naTrans}
+          corte={kpis.corte}
+        />
       )}
 
       {/* Qué campañas están corriendo AHORA (gasto de los 2 últimos días del
@@ -1534,6 +1594,7 @@ export default function InversionMediosPanel({
       <SubtotalRango
         dias={totalesDiaOperacion}
         realMaxFecha={realMaxFecha}
+        corteReal={corteReal}
         view={view}
         rangoLabel={rangoLabel}
         lunesDestacados={lunesDestacados}
@@ -2381,10 +2442,19 @@ function CanalResumen({
   canal,
   rangoLabel,
   noAtribuido,
+  planTrans,
+  realTrans,
+  corte,
 }: {
   canal: { meta: number; google: number; tiktok: number; otras: number; plan: number; real: number };
   rangoLabel: string;
   noAtribuido: number;
+  /** Plan y real (con no atribuido) de los días visibles ya completos
+   *  (ver `kpis` del panel). */
+  planTrans: number;
+  realTrans: number;
+  /** " al 30 nov" si el corte cae dentro del tramo; "" si no. */
+  corte: string;
 }) {
   const canales = [
     { label: "Meta", val: canal.meta },
@@ -2393,7 +2463,9 @@ function CanalResumen({
     // "Otras" solo aparece si el mart trae gasto fuera de las tres.
     ...(canal.otras > 0 ? [{ label: "Otras", val: canal.otras }] : []),
   ];
-  const pctEjec = canal.plan > 0 ? (canal.real / canal.plan) * 100 : null;
+  // Real y plan de los mismos días completos, no el plan del tramo entero (los
+  // días futuros tienen plan pero todavía no pueden tener gasto).
+  const pctEjec = planTrans > 0 ? (realTrans / planTrans) * 100 : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -2421,7 +2493,7 @@ function CanalResumen({
           <span className="font-display text-lg font-bold">{fmtUsd(canal.real)}</span>
           {pctEjec != null && (
             <span className="ml-2 text-[var(--ink-muted)]">
-              · {pctEjec.toFixed(0)}% del presupuesto
+              · {pctEjec.toFixed(0)}% del presupuesto{corte}
             </span>
           )}
           {noAtribuido > 0 && (

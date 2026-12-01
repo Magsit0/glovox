@@ -12,11 +12,13 @@ const OPCIONES = [
 const control = "min-h-11 rounded-lg border border-[var(--divider)] bg-[var(--surface)] px-3 font-sans text-sm text-[var(--ink)] transition-colors hover:bg-[var(--surface-alt)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--plan)]";
 
 export default function SubtotalRango({
-  dias, realMaxFecha, view, rangoLabel, lunesDestacados,
+  dias, realMaxFecha, corteReal, view, rangoLabel, lunesDestacados,
   conCargos, onConCargos, cargosBloqueados, cargosSinDia,
 }: {
   dias: DiaSubtotal[];
   realMaxFecha: string;
+  /** Último día completo con gasto (sin hoy): hasta ahí compara el semáforo. */
+  corteReal: string;
   view: { a: number; b: number };
   rangoLabel: string;
   lunesDestacados: { actual: string; siguiente: string; subsiguiente: string };
@@ -33,8 +35,8 @@ export default function SubtotalRango({
   const [personalizado, setPersonalizado] = useState(false);
   const semanaCompleta = seleccion.inicio === 0 && seleccion.fin === 6;
   const rangos = useMemo(
-    () => buildRangos(dias, seleccion.inicio, seleccion.fin, realMaxFecha),
-    [dias, seleccion.inicio, seleccion.fin, realMaxFecha],
+    () => buildRangos(dias, seleccion.inicio, seleccion.fin, realMaxFecha, corteReal),
+    [dias, seleccion.inicio, seleccion.fin, realMaxFecha, corteReal],
   );
   const visibles = useMemo(
     () => rangos.filter((r) => r.idxMaxData >= view.a && r.idxMinData <= view.b),
