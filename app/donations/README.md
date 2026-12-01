@@ -8,7 +8,7 @@ All assets are in `root-emissary-313321.comunidadGlovox` (US):
 
 - `donations_by_event`: event rows and headline totals.
 - `donation_payments`: recovered date coverage, refunds, chargebacks and historical Bosko estimate.
-- `donation_unmapped_payments`: paginated review detail, including unresolved and conflicting evidence.
+- `donation_unmapped_payments`: retained audit detail, including unresolved and conflicting evidence; individual rows are not rendered in the dashboard.
 - `donation_ingestion_runs`: last source collection timestamp, not the time someone opened the page.
 
 The query module is `lib/queries/donations.ts`; financial aggregation and pagination helpers are in `lib/donations/report.ts`. The server-rendered table is `app/donations/report.tsx`. The existing Bosko CSV remains client-side and receives only its required fields. No contact, card or payer identity fields are selected.
@@ -18,14 +18,14 @@ The shared collector currently supplies Chile/CLP data. All queries explicitly s
 ## Metric contract
 
 - **Quantity** counts distinct provider payments already deduplicated by `(collector_id, payment_id)` during ingestion. It does not count tickets, registrations, people or carried-over invitation credit.
-- **Amount** is approved gross CLP, before provider commissions. Only `live_mode=true` and `status=approved` contribute. Yoga and courtesies each show quantity and amount per event; the footer and KPIs use the same event rows.
-- **Without event** remains inside the headline total and has a visible event-table bucket. Conflicting evidence is separately labeled. An unresolved type also remains in the overall total, with a note explaining why it is not assigned to either subtype.
-- **Review detail** includes every status, 50 payments per page, newest first, with a deterministic collector/payment tie-breaker. The reason, provider ID, source reference, source app and status remain visible. Rejected/cancelled/refunded rows are never counted as approved. `page` is validated and clamped, then passed through named LIMIT/OFFSET parameters. Pagination does not prefetch BigQuery queries.
-- **Refunds** show the provider's recorded refunded amount separately (including partial refunds) and the count of fully refunded payments. Fully refunded payments are already excluded from approved gross: do not subtract all refunds again. Chargebacks are also separate.
-- **Coverage** uses the earliest/latest recovered payment creation date. The source collection time is shown in `America/Santiago`, without a manual-update badge (removed at the owner’s request). Earlier missing history is not presented as zero activity.
+- **Amount** is approved gross CLP, before provider commissions. Only `live_mode=true` and `status=approved` contribute. Yoga and courtesies each show quantity and amount per associated event. The footer and KPIs also include the legacy bucket.
+- **Legacy** is the display name for payments without a confirmed event, including unresolved/conflicting attribution. A single amount card replaces individual payment detail. The card has no count or table and is already included in the headline total and the **Total, incluidos legacy** footer. An unresolved type also remains in the overall total, with a note explaining why it is not assigned to either subtype.
+- **Review detail** remains in BigQuery with every status, payment identity, reference, source and reason. Existing query helpers retain validated 50-row pagination for audit checks, but the dashboard does not render that detail or navigation. The 64 historical candidates remain pending in the review registry. Rejected/cancelled/refunded rows are never counted as approved.
+- **Refunds** remain recorded by the provider, including partial refunds. Fully refunded payments are excluded from approved gross: do not subtract all refunds again. The recorded-refunds summary line is hidden at the owner's request. Chargebacks are separately displayed when present.
+- **Coverage** and source-collection timestamps remain available internally, but the date range and collection-time lines are hidden at the owner's request. The conditional stale-data warning remains. Earlier missing history is not presented as zero activity.
 - **Failure** displays unavailable data and a retry link; there is no hardcoded Yoga value or silent zero fallback. Empty data has its own state.
 
-This delivery deliberately has no event/date/status filters: it shows the full recovered CLP history and the complete event reconciliation. Pagination changes only the unresolved detail, never the headline totals. Future filters must follow the repository's searchable multiselect/clear convention.
+This delivery deliberately has no event/date/status filters: it shows the full recovered CLP totals, associated events and the legacy amount. Future filters must follow the repository's searchable multiselect/clear convention.
 
 ## Jardín Bosko
 
@@ -35,7 +35,7 @@ The existing section is retained in a collapsible panel, now sourced from BigQue
 
 The separately deployed [daily producer](../../scripts/donations/cloud/README.md) collects at **06:45 America/Santiago**, following the Club producer's authenticated Cloud Scheduler pattern. A successful verified transaction updates the existing reporting views; reload `/donations` to read the new data. The page is dynamically rendered without a persistent application data cache and never invokes ingestion.
 
-Failed or conflicting publications retain the last good data. The page warns when collection is missing or more than 36 hours old. Historical candidates awaiting a decision have an explicit count/amount notice within the unresolved section and a dedicated reason per payment. Those amounts remain in the headline total. No manual-update badge, notification recipient or automatic approval of candidates is added. The generated governance catalog is intentionally not hand-edited.
+Failed or conflicting publications retain the last good data. The page warns when collection is missing or more than 36 hours old. Historical candidates awaiting a decision retain their dedicated reason in BigQuery; their amounts remain in the legacy card and headline total. No manual-update badge, notification recipient or automatic approval of candidates is added. The generated governance catalog is intentionally not hand-edited.
 
 ## Verification
 
@@ -124,3 +124,33 @@ layout. No production users or authentication settings were changed.
 The source timestamp remains visible without an `Actualización manual` label.
 A new warning appears after 36 hours without a successful collection. The source
 pipeline and UI are deployed separately; loading the page never runs the producer.
+
+### Approved legacy summary release: 2026-12-01
+
+The owner approved production deployment after reviewing the local version. This
+release replaces the unresolved-payment detail with a single **Pagos legacy**
+amount card, included in the existing headline totals. There are no payment rows,
+counts, review notice or pagination in this card. The event list contains only
+associated events and its footer reads **Total, incluidos legacy** on desktop and
+mobile. The legacy shortcut and recovered-history/source-collection timestamp
+lines are removed. The conditional 36-hour stale-data warning remains.
+The owner also requested removing the small recorded-refunds summary line from
+this version. Refund records and their exclusion from approved totals are
+unchanged.
+
+This is presentation only: provider amounts, event attribution, the 64 pending
+review decisions, BigQuery audit detail and the active daily producer are
+unchanged. "Legacy" is the display name of the existing unresolved bucket, not a
+new provider classification or an automatic event association. The release uses
+the existing GitHub `main` to Vercel `glovox/data-glovox` Production integration.
+Only this report and its documentation are part of the release.
+
+Local validation passed: isolated production build, changed-file ESLint and
+desktop/mobile browser review with real BigQuery data. The event table has 27
+associated rows; the legacy region contains only its label, inclusion note and
+CLP 5,855,933 amount, with no table. The removed copy is absent, the headline total
+remains CLP 17,133,766, and a 390px viewport has no horizontal overflow. No browser
+errors were observed. The loopback preview runs at `http://127.0.0.1:3217/donations`
+with a private synthetic-session entry at `http://127.0.0.1:3218/session`.
+Its managed exec session is `37964`; log:
+`.cache/donation-backfill/deep-review-20261201/legacy-preview-server.log`.
