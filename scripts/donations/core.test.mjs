@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildIndexes, normalizePayment, parseReference, scanWindow, sumDecimal, summarize } from './core.mjs';
+import { buildIndexes, normalizePayment, parseReference, postgresUtcTypes, scanWindow, sumDecimal, summarize } from './core.mjs';
+
+test('Prisma naive timestamps stay UTC across host timezones and DST', () => {
+  const original = process.env.TZ;
+  try {
+    for (const zone of ['UTC', 'America/Santiago', 'Pacific/Auckland']) {
+      process.env.TZ = zone;
+      for (const value of ['2026-02-26 14:33:11.132', '2026-04-14 02:40:21.661']) {
+        assert.equal(postgresUtcTypes.utcTimestamp.parse(value).toISOString(), `${value.replace(' ', 'T')}Z`);
+      }
+    }
+  } finally { if (original === undefined) delete process.env.TZ; else process.env.TZ = original; }
+});
 
 const now = '2026-12-01T12:00:00.000Z';
 const event = (app, id, external = 'GLO100') => ({ source_app: app, source_event_id: id, event_external_id: external, event_name: 'Synthetic event', event_date: now });

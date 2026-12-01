@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import postgres from 'postgres';
 import { BigQuery } from '@google-cloud/bigquery';
-import { PROJECT, DATASET, VERSION, id, timestamp, buildIndexes, normalizePayment, scanWindow, summarize, linkKey } from './core.mjs';
+import { PROJECT, DATASET, VERSION, id, timestamp, postgresUtcTypes, buildIndexes, normalizePayment, scanWindow, summarize, linkKey } from './core.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const args = process.argv.slice(2);
@@ -48,7 +48,7 @@ async function clients() {
 }
 
 async function withReadOnly(url, read) {
-  const sql = postgres(url, { ssl: 'require', max: 1, connect_timeout: 20, idle_timeout: 1, onnotice: () => {} });
+  const sql = postgres(url, { ssl: 'require', max: 1, types: postgresUtcTypes, connect_timeout: 20, idle_timeout: 1, onnotice: () => {} });
   try { return await sql.begin('isolation level repeatable read read only', async tx => {
     await tx`SET LOCAL statement_timeout = '60000'`;
     return read(tx);

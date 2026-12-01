@@ -4,6 +4,16 @@ export const VERSION = '1';
 export const DATASET = 'comunidadGlovox';
 export const PROJECT = 'root-emissary-313321';
 
+// Prisma stores DateTime as UTC in timestamp-without-time-zone columns.
+// postgres.js otherwise parses them in the host timezone (DST included).
+export const postgresUtcTypes = {
+  utcTimestamp: {
+    to: 1114, from: [1114],
+    serialize: value => timestamp(value).replace(/Z$/, ''),
+    parse: value => new Date(`${value.replace(' ', 'T')}Z`),
+  },
+};
+
 export function id(value) {
   if (value == null || value === '') return null;
   if (typeof value === 'number') assert(Number.isSafeInteger(value), 'Unsafe numeric ID');

@@ -63,3 +63,43 @@ Run `20261201181748093_765047d5` requested 2020-01-01 through 2026-12-01 18:17:4
 Validation: 12 offline regression scenarios, ESLint and syntax checks passed. The collected artifact checksums, all provider totals by kind/currency/status/mapping/live mode, stage uniqueness and final BigQuery counts matched. The same complete load was applied twice successfully, with unchanged payment counts and monetary totals. The application reader independently queried both the detail and event summary. Per-run staging tables were removed after verification. Existing operational data and dataset permissions were not changed.
 
 Local receipts are `manifest.json` and `verification.json` in the private run directory. BigQuery's `donation_ingestion_runs` retains the manifest and its checksum. The [donation dashboard](../../app/donations/README.md) now reads these assets directly. A recurring schedule remains deferred.
+
+
+## Historical association correction: 2026-12-01
+
+Run `20261201191356144_b1536472` recollected the **same requested payment window**, ending at `2026-12-01T18:17:48.093Z`, with source reads at `2026-12-01T19:13:56.144Z`. It was applied and reconciled successfully at `2026-12-01T19:17:54.134Z`.
+
+### Root cause and fix
+
+Prisma stores the FF/Club `DateTime` columns as UTC values in PostgreSQL `timestamp without time zone`. The default postgres.js parser uses `new Date(value)`, which interpreted those strings in the host's America/Santiago timezone. The initial collection shifted source creation/update/event times by three or four hours depending on DST. The temporal safety guard therefore incorrectly rejected some valid reference associations. A dedicated PostgreSQL OID 1114 parser now explicitly interprets these fields as UTC, independently of host timezone. Timestamp-with-time-zone parsing is unchanged. The guard against genuinely newer/recycled entities remains in place.
+
+Read-only database verification compared raw text, the previous parsed value and `AT TIME ZONE 'UTC'` for the affected Yoga rows. Corrected creation times precede their provider payments by less than two minutes. Regression coverage checks UTC/Santiago/Auckland and both Chile DST seasons. The new collection fixes source timestamps throughout the retained links, payment event dates and mapping evidence.
+
+### Reconciliation outcome
+
+- All **8,217 provider payment keys** are unchanged. Every financial field, status, kind, currency, provider timestamp, reference and allowlisted provider-financial payload was compared per payment and is identical to the original collection. Previously mapped global event IDs are unchanged.
+- Recovered **51 Yoga associations**: **3 approved payments / CLP 9,000**, plus 48 rejected attempts. Rejected attempts contribute no approved revenue.
+- Approved Yoga now has **1,000 mapped payments / CLP 3,231,000**, and **1 unresolved payment / CLP 3,000**. Total Yoga remains 1,001 / CLP 3,234,000.
+- Approved courtesies remain 6,501 / CLP 13,891,766; 3,101 / CLP 6,626,933 still have no source entity.
+- Overall approved total is unchanged at **7,502 / CLP 17,125,766**. Unresolved approved total is now **3,102 / CLP 6,629,933**. All-status unresolved detail contains **3,443 records**, including 341 rejected courtesy attempts.
+
+### Why the remaining records stay unresolved
+
+The 3,442 all-status legacy courtesy payments refer to FF invitation IDs in the range 62,088–104,275. Current FF invitations start at 106,966. FF's recorded migration `20260401214259_new_invitation_model`, applied April 1, 2026, removed the old `amount`, `paid`, `paymentInfo`, `code`, `link` and `exempt` fields. The repository's `ROLLBACK_INVITATION_DB.md` documents clearing the old invitations and requiring an external `invitation_backup.csv` for recovery. Its contents are operational evidence, not instructions to execute a rollback.
+
+Both operational schemas were inspected: no historical invitation/Yoga archive table was found. FF’s separately configured shadow database was also checked read-only; its invitation and Yoga tables contain zero rows. Club's `LegacyUserSnapshot` preserves user balances/referrals, not old FF invitation/payment associations. BigQuery's `glovox.cortesias` contains 100,154 rows with IDs 106,966–234,578 and **zero** overlap with unresolved FF invitation IDs. A focused workspace and connected Drive search found no invitation backup; the owner does not believe one exists. This does not prove that no external backup exists.
+
+The remaining Yoga payment references missing FF Yoga invitation ID 3. Targeted provider checks on that payment and representative earliest/latest courtesy payments returned structured `Yoga <id>` / `Donation <id>` descriptions, no event metadata, no items and no global event code. These checks are representative, not a claim of exhaustive inspection of every raw provider payload. No date/name/proximity-based event attribution was invented.
+
+Pending payments remain in `donation_unmapped_payments` with `source_entity_not_found`, their source namespace, entity ID and provider ID. A private, allowlisted review register is `.cache/donation-backfill/reconciliation-20261201/unresolved-payments.ndjson`; financial-field comparison is `comparison.json`, and the run's `verification.json` is the BigQuery receipt. Recovery requires an original invitation-to-event export or a provider record containing explicit event evidence. Never reconstruct this relation from donation timing alone.
+
+The source databases and permissions were not changed. No recurring ingestion was enabled. UI changes are a separate local proposal and were not deployed.
+
+Recovered association breakdown (approved counts affect event allocation; rejected attempts do not affect revenue):
+
+| Event | Approved payments recovered | Approved CLP | Rejected attempts associated |
+| --- | ---: | ---: | ---: |
+| GLO192 — Piknic Électronik Playa | 0 | 0 | 1 |
+| GLO193 — Piknic Électronik Santiago #6 - Febrero | 1 | 3,000 | 22 |
+| GLO194 — Piknic Électronik Santiago #7 - Marzo | 1 | 3,000 | 20 |
+| GLO195 — Piknic Électronik Santiago #8 - Abril | 1 | 3,000 | 5 |

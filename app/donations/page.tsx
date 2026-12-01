@@ -17,7 +17,7 @@ function LoadFailure({ project = false }: { project?: boolean }) {
     <div role="alert" className="rounded-lg border border-[#E5E5E5] bg-white p-6 text-sm">
       <p className="font-medium">No pudimos consultar {project ? "la estimación de Jardín Bosko" : "las donaciones"} en BigQuery.</p>
       <p className="mt-2 text-[#666666]">Los montos no están disponibles en este momento.</p>
-      <Link href="/donations" prefetch={false} className="mt-3 inline-block rounded underline underline-offset-4 focus-visible:outline-2">Volver a intentar</Link>
+      <form action="/donations" method="get"><button type="submit" className="mt-3 inline-flex min-h-11 items-center rounded underline underline-offset-4 focus-visible:outline-2">Volver a intentar</button></form>
     </div>
   );
 }
@@ -56,7 +56,7 @@ function LoadingReport() {
     <div role="status" aria-label="Consultando donaciones en BigQuery" className="space-y-6">
       <p className="text-sm text-[#666666]">Consultando donaciones…</p>
       <div className="grid gap-6 lg:grid-cols-3" aria-hidden="true">
-        {[0, 1, 2].map((i) => <div key={i} className="h-36 rounded-lg border border-[#E5E5E5] bg-white" />)}
+        {[0, 1, 2].map((i) => <div key={i} className="h-40 rounded-lg sm:h-44 border border-[#E5E5E5] bg-white" />)}
       </div>
       <div aria-hidden="true" className="h-96 rounded-lg border border-[#E5E5E5] bg-white" />
     </div>
