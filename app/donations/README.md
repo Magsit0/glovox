@@ -35,7 +35,7 @@ The existing section is retained in a collapsible panel, now sourced from BigQue
 
 The separately deployed [daily producer](../../scripts/donations/cloud/README.md) collects at **06:45 America/Santiago**, following the Club producer's authenticated Cloud Scheduler pattern. A successful verified transaction updates the existing reporting views; reload `/donations` to read the new data. The page is dynamically rendered without a persistent application data cache and never invokes ingestion.
 
-Failed or conflicting publications retain the last good data. The page warns when collection is missing or more than 36 hours old. Historical candidates awaiting a decision retain their dedicated reason in BigQuery; their amounts remain in the legacy card and headline total. No manual-update badge, notification recipient or automatic approval of candidates is added. The generated governance catalog is intentionally not hand-edited.
+Failed or conflicting publications retain the last good data. For a nonempty result, the page warns when collection is missing or more than 36 hours old. The empty-state branch currently returns before that warning; this limitation and the other proposed improvements are recorded in the [legacy release review](./review-2026-12-01.md#gate-3-deployed-legacy-summary-review). Historical candidates awaiting a decision retain their dedicated reason in BigQuery; their amounts remain in the legacy card and headline total. No manual-update badge, notification recipient or automatic approval of candidates is added. The generated governance catalog is intentionally not hand-edited.
 
 ## Verification
 
@@ -69,7 +69,7 @@ The release is based on current upstream `main` (`c91dca6`), with only the donat
 
 Production uses the existing GitHub → Vercel integration for `Magsit0/glovox`, branch `main`, Vercel project `glovox/data-glovox`, domain `data.glovox.io`. Verify the exact release SHA in GitHub's Vercel commit status and Production deployment record, then check `/donations` in an authenticated browser. The currently connected Vercel account is scoped to another team, so its CLI cannot operate this production project; no project is recreated or relinked under that account.
 
-Application deployment does not collect or apply donation data. The recorded historical load and manual-refresh policy remain unchanged.
+Application deployment does not collect or apply donation data. At this release boundary, the recorded historical load and manual-refresh policy were unchanged. The subsequently approved daily producer is documented below and in the [cloud runbook](../../scripts/donations/cloud/README.md).
 
 
 ### Local clarity and brand comparison: 2026-12-01
@@ -80,7 +80,7 @@ The independent aesthetic alternative is plain HTML/CSS with the Glovox brandboo
 
 Private local comparison: `.cache/donation-backfill/design-20261201/preview/current.html` and `brandbook.html`, served only at `http://127.0.0.1:3219/`. Both use the same deliberately synthetic financial figures and event names. `theme.css` is the unmodified skill asset; `tokens.css` changes only its `@theme static` wrapper to `:root` for standalone browser CSS. The adjacent licensed fonts stay inside the Glovox workspace. Neither the prototypes nor local test artifacts are production routes or deployment inputs.
 
-The owner selected the brandbook variant and authorized production deployment after this comparison. The release implementation is described below. Scheduling and automatic refresh remain deferred. See the [review record](./review-2026-12-01.md) for the independent Claude findings, adjudication and exact validation limits.
+The owner selected the brandbook variant and authorized production deployment after this comparison. The release implementation is described below. Scheduling and automatic refresh were deferred at this comparison stage and were subsequently approved and activated. See the [review record](./review-2026-12-01.md) for the independent Claude findings, adjudication and exact validation limits.
 
 
 ### Brandbook production implementation: 2026-12-01
@@ -150,7 +150,23 @@ desktop/mobile browser review with real BigQuery data. The event table has 27
 associated rows; the legacy region contains only its label, inclusion note and
 CLP 5,855,933 amount, with no table. The removed copy is absent, the headline total
 remains CLP 17,133,766, and a 390px viewport has no horizontal overflow. No browser
-errors were observed. The loopback preview runs at `http://127.0.0.1:3217/donations`
+errors were observed. The loopback preview ran at `http://127.0.0.1:3217/donations`
 with a private synthetic-session entry at `http://127.0.0.1:3218/session`.
-Its managed exec session is `37964`; log:
+Its managed exec session was `37964`; retained log:
 `.cache/donation-backfill/deep-review-20261201/legacy-preview-server.log`.
+
+Production commit `f942ec4393a3df2e37293c3bc8fa88edced9c41c` reached a successful
+GitHub Production deployment (`8209031918`) at `2026-12-01T21:25:47Z` through
+[the existing Vercel integration](https://vercel.com/glovox/data-glovox/2AHZRZzwG2NM3U7p6bnNeGomYFai).
+Authenticated browser verification of `https://data.glovox.io/donations` confirmed
+27 associated events, legacy CLP 5,855,933, total CLP 17,133,766, the inclusive
+footer, absence of the removed copy/detail, and zero console errors. These are
+point-in-time values, not fixed expectations for future daily collections.
+
+The owner's subsequent independent review found no blocking defects in its
+synthetic source/geometry evidence. Confirmed improvements and coverage limits
+are adjudicated in [gate 3](./review-2026-12-01.md#gate-3-deployed-legacy-summary-review).
+They remain proposed, not implemented or required by the review-only scope.
+The closeout changes documentation only. The local Next/session fixture and
+static comparison server were stopped; ports 3217, 3218 and 3219 were confirmed
+closed. Private review artifacts, comparison files and logs were retained.
