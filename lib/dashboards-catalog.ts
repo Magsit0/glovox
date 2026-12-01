@@ -124,7 +124,7 @@ export const DASHBOARDS_CATALOG: readonly DashboardCatalogEntry[] = [
     appliesCountryScope: true,
     sortOrder: 40,
     title: "DONACIONES",
-    description: "Resumen de donaciones de Mercado Pago, cortesías y Yoga.",
+    description: "Cantidad y monto de Yoga y cortesías por evento, con pagos sin asociar.",
     icon: "heart",
     accentClass: "bg-black",
     accentText: "text-[#FFFF00]",

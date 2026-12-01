@@ -19,6 +19,11 @@ BBDD_Entel_The_Grid_FINAL.xlsx
 ENTEL_THE_GRID_SYSTEM.html
 Consolidado Clases.pdf
 
+# Independent repositories and private local donation collection artifacts.
+glovox-tasks
+data-governance-ads
+.cache
+
 # Defaults del CLI, explícitos por si una versión los dejara de aplicar al
 # existir este archivo.
 node_modules

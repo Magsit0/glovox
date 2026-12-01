@@ -1,108 +1,130 @@
-import { fetchAllByRef, type MpPayment } from "@/lib/mercadopago";
+import { query } from "@/lib/bigquery";
+import { buildDonationTotals, buildJardinBoskoProject, donationPage, type DonationEvent, type DonationProject } from "@/lib/donations/report";
 
-// TODO: replace with live MP query once we have a dedicated yoga endpoint/source.
-// MP's /payments/search caps offset at 1000, so we can't page through all
-// approved payments to filter yoga in-memory. Hardcoded for now.
-const YOGA_HARDCODED_AMOUNT = 900000;
+export type { DonationProject } from "@/lib/donations/report";
 
-export type DonationBucket = { amount: number; count: number };
+// This collector's historical report is denominated in CLP. Never add currencies.
+const DATASET = "root-emissary-313321.comunidadGlovox";
+export const UNMAPPED_PAGE_SIZE = 50;
+type Numeric = number | string;
+type Timestamp = { value: string } | string | null;
 
-export type DonationTotals = {
-  cortesias: DonationBucket;
-  yoga: DonationBucket;
-  total: DonationBucket;
-};
-
-const emptyBucket = (): DonationBucket => ({ amount: 0, count: 0 });
-
-function addTo(bucket: DonationBucket, p: MpPayment) {
-  bucket.amount += p.transaction_amount;
-  bucket.count += 1;
+function timestamp(value: Timestamp): string | null {
+  return value === null ? null : new Date(typeof value === "string" ? value : value.value).toISOString();
 }
 
-export const MP_COMMISSION_RATE = 0.0319;
+function numeric(value: Numeric): number {
+  const result = Number(value);
+  if (!Number.isFinite(result) || Math.abs(result) > Number.MAX_SAFE_INTEGER) {
+    throw new Error("Invalid donation numeric value");
+  }
+  return result;
+}
 
-export type DonationPaymentRow = {
-  id: number;
-  date: string;
-  gross: number;
-  fee: number;
-  net: number;
-  runningNet: number;
-  allocated: boolean;
+type EventRow = {
+  event_external_id: string | null; event_name: string; event_date: Timestamp; mapping_status: string;
+  yoga_payment_count: Numeric; yoga_gross_amount: Numeric;
+  courtesy_payment_count: Numeric; courtesy_gross_amount: Numeric;
+  approved_payment_count: Numeric; approved_gross_amount: Numeric;
+};
+type SummaryRow = {
+  events: EventRow[];
+  coverage: {
+    payment_count: Numeric; first_payment_at: Timestamp; last_payment_at: Timestamp;
+    unmapped_count: Numeric; refunded_count: Numeric; refunded_amount: Numeric;
+    charged_back_count: Numeric; charged_back_amount: Numeric;
+  };
+  collected_at: Timestamp;
+};
+type UnmappedRow = {
+  collector_id: string; payment_id: string; payment_date: Timestamp;
+  donation_type: string; source_app: string | null; gross_amount: Numeric;
+  status: string; mapping_status: string; mapping_reason: string; external_reference: string | null;
+};
+export type UnmappedPayment = {
+  collectorId: string; id: string; date: string | null; kind: string; source: string | null;
+  amount: number; status: string; mappingStatus: string; reason: string; reference: string | null;
 };
 
-export type DonationProject = {
-  name: string;
-  targetNet: number;
-  grossNeeded: number;
-  payments: DonationPaymentRow[];
-  allocatedCount: number;
-  allocatedGross: number;
-  allocatedNet: number;
-};
+export async function getDonationDashboard(requestedPage?: string | string[]) {
+  // One query gives the event totals and coverage a consistent BigQuery snapshot.
+  const [summary] = await query<SummaryRow>(`
+    SELECT
+      ARRAY(
+        SELECT AS STRUCT event_external_id, event_name, event_date, mapping_status,
+          yoga_payment_count, CAST(yoga_gross_amount AS STRING) yoga_gross_amount,
+          courtesy_payment_count, CAST(courtesy_gross_amount AS STRING) courtesy_gross_amount,
+          approved_payment_count, CAST(approved_gross_amount AS STRING) approved_gross_amount
+        FROM \`${DATASET}.donations_by_event\`
+        WHERE currency = @currency
+        ORDER BY IF(mapping_status = 'mapped', 0, 1), event_date DESC, event_external_id, mapping_status
+      ) AS events,
+      (
+        SELECT AS STRUCT COUNT(*) payment_count,
+          MIN(created_at) first_payment_at, MAX(created_at) last_payment_at,
+          COUNTIF(mapping_status != 'mapped') unmapped_count,
+          COUNTIF(status = 'refunded') refunded_count,
+          CAST(COALESCE(SUM(refunded_amount), 0) AS STRING) refunded_amount,
+          COUNTIF(status = 'charged_back') charged_back_count,
+          CAST(COALESCE(SUM(IF(status = 'charged_back', gross_amount, 0)), 0) AS STRING) charged_back_amount
+        FROM \`${DATASET}.donation_payments\`
+        WHERE live_mode IS TRUE AND currency = @currency
+      ) AS coverage,
+      (SELECT MAX(collected_at) FROM \`${DATASET}.donation_ingestion_runs\`) AS collected_at
+  `, { currency: "CLP" });
+  if (!summary) throw new Error("Donation summary is unavailable");
+
+  const events: DonationEvent[] = summary.events.map((row) => ({
+    id: row.event_external_id,
+    name: row.mapping_status === "mapped" ? row.event_name : "Sin evento",
+    date: timestamp(row.event_date), mappingStatus: row.mapping_status,
+    yoga: { count: numeric(row.yoga_payment_count), amount: numeric(row.yoga_gross_amount) },
+    cortesias: { count: numeric(row.courtesy_payment_count), amount: numeric(row.courtesy_gross_amount) },
+    total: { count: numeric(row.approved_payment_count), amount: numeric(row.approved_gross_amount) },
+  }));
+  const unmappedCount = numeric(summary.coverage.unmapped_count);
+  const pagination = donationPage(requestedPage, unmappedCount, UNMAPPED_PAGE_SIZE);
+  const unmapped = unmappedCount === 0 ? [] : await query<UnmappedRow>(`
+    SELECT collector_id, payment_id, COALESCE(approved_at, created_at) payment_date,
+      donation_type, source_app, CAST(gross_amount AS STRING) gross_amount,
+      status, mapping_status, mapping_reason, external_reference
+    FROM \`${DATASET}.donation_unmapped_payments\`
+    WHERE live_mode IS TRUE AND currency = @currency
+    ORDER BY payment_date DESC, collector_id, payment_id
+    LIMIT @limit OFFSET @offset
+  `, { currency: "CLP", limit: UNMAPPED_PAGE_SIZE, offset: pagination.offset });
+
+  return {
+    events, totals: buildDonationTotals(events), collectedAt: timestamp(summary.collected_at),
+    firstPaymentAt: timestamp(summary.coverage.first_payment_at),
+    lastPaymentAt: timestamp(summary.coverage.last_payment_at),
+    paymentCount: numeric(summary.coverage.payment_count),
+    refundedCount: numeric(summary.coverage.refunded_count),
+    refundedAmount: numeric(summary.coverage.refunded_amount),
+    chargedBackCount: numeric(summary.coverage.charged_back_count),
+    chargedBackAmount: numeric(summary.coverage.charged_back_amount),
+    pagination: { ...pagination, total: unmappedCount },
+    unmapped: unmapped.map((row): UnmappedPayment => ({
+      collectorId: row.collector_id, id: row.payment_id, date: timestamp(row.payment_date),
+      kind: row.donation_type, source: row.source_app, amount: numeric(row.gross_amount),
+      status: row.status, mappingStatus: row.mapping_status, reason: row.mapping_reason,
+      reference: row.external_reference,
+    })),
+  };
+}
+
+export type DonationDashboard = Awaited<ReturnType<typeof getDonationDashboard>>;
 
 export async function getJardinBoskoProject(): Promise<DonationProject> {
-  const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
-  if (!token) throw new Error("MERCADOPAGO_ACCESS_TOKEN is not set");
-
-  const TARGET_NET = 3_598_186;
-  const grossNeeded = TARGET_NET / (1 - MP_COMMISSION_RATE);
-
-  const raw = await fetchAllByRef("DONATION", token);
-  const sorted = [...raw]
-    .filter((p) => p.transaction_amount >= 2000)
-    .sort((a, b) =>
-      (a.date_approved ?? a.date_created).localeCompare(b.date_approved ?? b.date_created)
-    );
-
-  let runningNet = 0;
-  let runningGross = 0;
-  const payments: DonationPaymentRow[] = [];
-  for (const p of sorted) {
-    if (runningGross >= grossNeeded) break;
-    const fee = p.transaction_amount * MP_COMMISSION_RATE;
-    const net = p.transaction_amount - fee;
-    runningNet += net;
-    runningGross += p.transaction_amount;
-    payments.push({
-      id: p.id,
-      date: p.date_approved ?? p.date_created,
-      gross: p.transaction_amount,
-      fee: Math.round(fee),
-      net: Math.round(net),
-      runningNet: Math.round(runningNet),
-      allocated: true,
-    });
-  }
-
-  const allocated = payments;
-  return {
-    name: "Jardín Bosko",
-    targetNet: TARGET_NET,
-    grossNeeded: Math.round(grossNeeded),
-    payments,
-    allocatedCount: allocated.length,
-    allocatedGross: Math.round(allocated.reduce((s, p) => s + p.gross, 0)),
-    allocatedNet: Math.round(allocated.reduce((s, p) => s + p.net, 0)),
-  };
-}
-
-export async function getDonationTotals(): Promise<DonationTotals> {
-  const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
-  if (!token) throw new Error("MERCADOPAGO_ACCESS_TOKEN is not set");
-
-  const cortesiaPayments = await fetchAllByRef("DONATION", token);
-
-  const cortesias = emptyBucket();
-  for (const p of cortesiaPayments) addTo(cortesias, p);
-
-  const yoga: DonationBucket = { amount: YOGA_HARDCODED_AMOUNT, count: 0 };
-
-  const total: DonationBucket = {
-    amount: cortesias.amount + yoga.amount,
-    count: cortesias.count + yoga.count,
-  };
-
-  return { cortesias, yoga, total };
+  const rows = await query<{ payment_id: string; payment_date: Timestamp; gross_amount: Numeric }>(`
+    SELECT payment_id, COALESCE(approved_at, created_at) payment_date,
+      CAST(gross_amount AS STRING) gross_amount
+    FROM \`${DATASET}.donation_payments\`
+    WHERE live_mode IS TRUE AND currency = @currency AND status = 'approved'
+      AND donation_type = 'courtesy' AND external_reference = 'DONATION' AND gross_amount >= 2000
+    ORDER BY payment_date, collector_id, payment_id
+  `, { currency: "CLP" });
+  return buildJardinBoskoProject(rows.map((row) => ({
+    id: row.payment_id, date: timestamp(row.payment_date)!, gross: numeric(row.gross_amount),
+  })));
 }

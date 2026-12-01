@@ -2,151 +2,95 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { getDonationTotals, getJardinBoskoProject, type DonationBucket } from "@/lib/queries/donations";
+import { redirect } from "next/navigation";
+import { auth } from "@/lib/auth";
+import { canAccessPath } from "@/lib/permissions";
+import { getDonationDashboard, getJardinBoskoProject } from "@/lib/queries/donations";
 import DonationProjectCard from "@/components/DonationProjectCard";
+import DonationReport from "./report";
 
-export const metadata: Metadata = {
-  title: "Donations",
-};
-
+export const metadata: Metadata = { title: "Donaciones · Glovox" };
 export const dynamic = "force-dynamic";
 
-const clpFormatter = new Intl.NumberFormat("es-CL", {
-  style: "currency",
-  currency: "CLP",
-  maximumFractionDigits: 0,
-});
-
-type Accent = "blue" | "red" | "yellow";
-
-function KpiCard({
-  label,
-  bucket,
-  accent,
-  badgeText,
-}: {
-  label: string;
-  bucket: DonationBucket;
-  accent: Accent;
-  badgeText?: string;
-}) {
-  const isHighlight = accent === "yellow";
-  const cardBg = isHighlight ? "bg-[#FFFF00]" : "bg-white";
-  const badgeBg =
-    accent === "blue"
-      ? "bg-[#0000FF] text-white"
-      : accent === "red"
-        ? "bg-[#FF0000] text-white"
-        : "bg-black text-[#FFFF00]";
-
+function LoadFailure({ project = false }: { project?: boolean }) {
   return (
-    <div
-      className={`${cardBg} flex flex-col gap-6 border-4 border-black p-6 shadow-[4px_4px_0px_#000000] rounded-none`}
-    >
-      <div className="flex items-center justify-between">
-        <span className="font-mono-data text-xs font-bold uppercase text-black">
-          {label}
-        </span>
-        <span
-          className={`${badgeBg} font-mono-data text-xs px-2 py-1 rounded-none`}
-        >
-          {badgeText ?? `${bucket.count} PAGOS`}
-        </span>
-      </div>
-      <div className="font-display text-5xl font-black uppercase leading-none tracking-tight text-black sm:text-6xl">
-        {clpFormatter.format(bucket.amount)}
-      </div>
+    <div role="alert" className="rounded-lg border border-[#E5E5E5] bg-white p-6 text-sm">
+      <p className="font-medium">No pudimos consultar {project ? "la estimación de Jardín Bosko" : "las donaciones"} en BigQuery.</p>
+      <p className="mt-2 text-[#666666]">Los montos no están disponibles en este momento.</p>
+      <Link href="/donations" prefetch={false} className="mt-3 inline-block rounded underline underline-offset-4 focus-visible:outline-2">Volver a intentar</Link>
     </div>
   );
 }
 
-async function DonationsSection() {
-  const totals = await getDonationTotals();
-  return (
-    <section className="grid grid-cols-1 gap-6 md:grid-cols-3">
-      <KpiCard label="Cortesías" bucket={totals.cortesias} accent="blue" />
-      <KpiCard label="Yoga" bucket={totals.yoga} accent="red" badgeText="HARDCODED" />
-      <KpiCard label="Total Donaciones" bucket={totals.total} accent="yellow" />
-    </section>
-  );
-}
-
-function LoadingGrid() {
-  return (
-    <section className="grid grid-cols-1 gap-6 md:grid-cols-3">
-      {[0, 1, 2].map((i) => (
-        <div
-          key={i}
-          className="h-40 border-4 border-black bg-white shadow-[4px_4px_0px_#000000] rounded-none"
-        />
-      ))}
-    </section>
-  );
-}
-
-function LoadingProject() {
-  return (
-    <div className="mt-12 h-96 bg-white border border-[#E5E5E5] rounded-lg">
-      <div className="p-6 space-y-4">
-        <div className="h-6 w-40 bg-[#F0F0F0] rounded-lg" />
-        <div className="h-4 w-64 bg-[#F0F0F0] rounded-lg" />
-        <div className="grid grid-cols-3 gap-4 mt-4">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="h-20 bg-[#F0F0F0] rounded-lg" />
-          ))}
-        </div>
-        <div className="h-2 w-full bg-[#F0F0F0] rounded-full mt-4" />
-      </div>
-    </div>
-  );
+async function DonationsSection({ page }: { page?: string | string[] }) {
+  let data;
+  try {
+    data = await getDonationDashboard(page);
+  } catch {
+    console.error("[donations] BigQuery dashboard query failed");
+    return <LoadFailure />;
+  }
+  return <DonationReport data={data} />;
 }
 
 async function BoskoSection() {
-  const project = await getJardinBoskoProject();
+  let project;
+  try {
+    project = await getJardinBoskoProject();
+  } catch {
+    console.error("[donations] BigQuery Bosko query failed");
+    return <LoadFailure project />;
+  }
   return (
-    <section className="mt-12">
-      <h2 className="font-display font-bold text-xl text-[#333333] mb-6 border-b border-[#E5E5E5] pb-4">
-        Proyectos
-      </h2>
-      <DonationProjectCard project={project} />
-    </section>
+    <details className="rounded-lg border border-[#E5E5E5] bg-white">
+      <summary className="cursor-pointer rounded-lg p-6 font-medium focus-visible:outline-2">
+        Jardín Bosko · estimación histórica de asignación
+      </summary>
+      <div className="px-4 pb-4 sm:px-6 sm:pb-6"><DonationProjectCard project={project} /></div>
+    </details>
   );
 }
 
-export default function DonationsPage() {
+function LoadingReport() {
   return (
-    <main id="main-content" className="min-h-screen bg-white p-6">
-      <header className="mb-8 flex items-end justify-between border-b-4 border-black pb-6">
-        <div>
-          <Link
-            href="/"
-            aria-label="Volver al menú principal"
-            className="mb-3 inline-flex items-center justify-center border-2 border-black bg-white p-1.5 transition-colors hover:bg-[#FFFF00]"
-          >
-            <Image
-              src="/glovox_logo_gvx_black.svg"
-              alt="Glovox"
-              width={20}
-              height={20}
-              priority
-            />
+    <div role="status" aria-label="Consultando donaciones en BigQuery" className="space-y-6">
+      <p className="text-sm text-[#666666]">Consultando donaciones…</p>
+      <div className="grid gap-6 lg:grid-cols-3" aria-hidden="true">
+        {[0, 1, 2].map((i) => <div key={i} className="h-36 rounded-lg border border-[#E5E5E5] bg-white" />)}
+      </div>
+      <div aria-hidden="true" className="h-96 rounded-lg border border-[#E5E5E5] bg-white" />
+    </div>
+  );
+}
+
+export default async function DonationsPage({ searchParams }: {
+  searchParams: Promise<{ page?: string | string[] }>;
+}) {
+  const [session, params] = await Promise.all([auth(), searchParams]);
+  if (!session?.user) redirect("/login");
+  if (!canAccessPath(session.user.permissions, "/donations")) redirect("/");
+  // The shared collector is currently a Chile-only source; no Peru attribution exists.
+  const supportedCountry = session.user.country !== "PE";
+
+  return (
+    <main id="main-content" className="min-h-screen bg-[#FAFAFA] px-4 py-10 text-[#333333] sm:px-8">
+      <div className="mx-auto max-w-[1600px] space-y-8">
+        <header className="border-b border-[#E5E5E5] pb-6">
+          <Link href="/" aria-label="Volver al menú principal" className="mb-5 inline-flex rounded-lg border border-[#E5E5E5] bg-white p-2 focus-visible:outline-2">
+            <Image src="/glovox_logo_gvx_black.svg" alt="Glovox" width={24} height={24} priority />
           </Link>
-          <h1 className="font-display text-6xl font-black uppercase leading-none tracking-tight text-black sm:text-7xl">
-            Donations
-          </h1>
-          <p className="mt-2 font-mono-data text-xs uppercase tracking-widest text-black">
-            Mercado Pago · Desde 2025-01-01
-          </p>
-        </div>
-      </header>
-
-      <Suspense fallback={<LoadingGrid />}>
-        <DonationsSection />
-      </Suspense>
-
-      <Suspense fallback={<LoadingProject />}>
-        <BoskoSection />
-      </Suspense>
+          <h1 className="font-display text-3xl font-bold tracking-tight">Donaciones</h1>
+          <p className="mt-2 text-sm text-[#666666]">Yoga y cortesías por evento · Chile · Montos en CLP</p>
+        </header>
+        {supportedCountry ? <>
+          <Suspense fallback={<LoadingReport />}>
+            <DonationsSection page={params.page} />
+          </Suspense>
+          <Suspense fallback={<p role="status" className="text-sm text-[#666666]">Consultando estimación de Jardín Bosko…</p>}>
+            <BoskoSection />
+          </Suspense>
+        </> : <p className="rounded-lg border border-[#E5E5E5] bg-white p-6 text-sm">La fuente de donaciones de Perú aún no está disponible.</p>}
+      </div>
     </main>
   );
 }

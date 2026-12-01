@@ -1,6 +1,6 @@
 "use client";
 
-import type { DonationProject } from "@/lib/queries/donations";
+import type { DonationProject } from "@/lib/donations/report";
 import { Download } from "lucide-react";
 
 const clp = new Intl.NumberFormat("es-CL", {
@@ -13,6 +13,7 @@ const dateFmt = new Intl.DateTimeFormat("es-CL", {
   day: "2-digit",
   month: "short",
   year: "numeric",
+  timeZone: "America/Santiago",
 });
 
 function fmt(iso: string) {
@@ -25,10 +26,10 @@ function downloadCsv(project: DonationProject) {
     "Fecha",
     "ID Pago",
     "Monto Bruto (CLP)",
-    "Comisión MP (CLP)",
-    "Monto Neto (CLP)",
-    "Acumulado Neto (CLP)",
-    "Asignado Jardín Bosko",
+    "Comisión estimada 3.19% (CLP)",
+    "Monto Neto Estimado (CLP)",
+    "Acumulado Neto Estimado (CLP)",
+    "Asignación Estimada Jardín Bosko",
   ].join(",");
 
   const body = project.payments.map((r) =>
@@ -59,17 +60,22 @@ export default function DonationProjectCard({ project }: { project: DonationProj
   return (
     <div className="bg-white border border-[#E5E5E5] rounded-lg p-6">
       {/* Header */}
-      <div className="flex items-start justify-between mb-6">
+      <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
         <div>
           <h3 className="font-display font-bold text-xl text-[#333333]">{project.name}</h3>
           <p className="font-sans text-sm text-[#666666] mt-1">
             Objetivo: {clp.format(project.targetNet)} neto · Bruto necesario:{" "}
             {clp.format(project.grossNeeded)}
           </p>
+          <p className="mt-2 max-w-2xl text-sm text-[#666666]">
+            Estimación histórica: cortesías DONATION de al menos $2.000, por orden de pago,
+            con comisión fija estimada de 3,19%. No acredita transferencias al proyecto.
+            Estos pagos ya están incluidos en los totales de donaciones.
+          </p>
         </div>
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-sans text-xs font-medium text-[#333333] bg-white border border-[#E5E5E5]">
           <span className="w-1.5 h-1.5 rounded-full bg-[#9F99F8]" />
-          {project.allocatedCount} pagos asignados
+          {project.allocatedCount} pagos en la estimación
         </span>
       </div>
 
@@ -77,8 +83,8 @@ export default function DonationProjectCard({ project }: { project: DonationProj
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 mb-6">
         {[
           { label: "Objetivo neto", value: project.targetNet },
-          { label: "Asignado neto", value: project.allocatedNet },
-          { label: "Asignado bruto", value: project.allocatedGross },
+          { label: "Neto estimado", value: project.allocatedNet },
+          { label: "Bruto considerado", value: project.allocatedGross },
         ].map(({ label, value }) => (
           <div key={label} className="bg-[#FAFAFA] rounded-lg px-4 py-3">
             <p className="font-sans text-xs text-[#666666]">{label}</p>
@@ -99,7 +105,7 @@ export default function DonationProjectCard({ project }: { project: DonationProj
         </div>
         <div className="h-2 bg-[#F0F0F0] rounded-full overflow-hidden">
           <div
-            className="h-full bg-[#9F99F8] rounded-full transition-all duration-500"
+            className="h-full bg-[#9F99F8] rounded-full"
             style={{ width: `${progress * 100}%` }}
           />
         </div>
@@ -121,7 +127,7 @@ export default function DonationProjectCard({ project }: { project: DonationProj
         <table className="w-full min-w-[700px] text-left">
           <thead>
             <tr className="bg-[#FAFAFA] border-b border-[#E5E5E5] sticky top-0 z-10">
-              {["Fecha", "ID", "Bruto (CLP)", "Comisión (CLP)", "Neto (CLP)", "Neto Acumulado (CLP)", ""].map(
+              {["Fecha", "ID", "Bruto (CLP)", "Comisión est. (CLP)", "Neto est. (CLP)", "Neto acumulado est. (CLP)", "Estimación"].map(
                 (h) => (
                   <th
                     key={h}
@@ -163,7 +169,7 @@ export default function DonationProjectCard({ project }: { project: DonationProj
                     {row.allocated && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-sans text-xs font-medium text-[#333333] bg-white border border-[#E5E5E5]">
                         <span className="w-1.5 h-1.5 rounded-full bg-[#B1D750]" />
-                        Asignado
+                        Incluido
                       </span>
                     )}
                   </td>
