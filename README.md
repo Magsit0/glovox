@@ -11,6 +11,14 @@ Este repo **CONSUME** datos; el repo hermano `../data-governance` los **PRODUCE*
 - El catálogo de gobernanza (`data/governance-catalog.json`) lo genera `data-governance`; la UI `/governance` (solo superadmin) lo refleja junto con la frescura viva de BigQuery. No edites ese JSON a mano.
 - Escritura sí permitida a **Neon Postgres**: auth/permisos y datos operativos tipeados a mano (compras FFBB, proveedores, marcas). Ese es el rol de `db/` (Drizzle).
 
+## Club reporting and daily ingestion
+
+[Club reporting](app/club/README.md) documents the BigQuery consumer, permissions,
+ranking and monthly FX. Its separately deployed [core producer](scripts/club-core/README.md)
+is versioned here because the original local governance checkout has no remote. This
+is an explicit packaging exception: the Next.js app remains read-only against BigQuery;
+only the dedicated GCP service writes `club_core`. Git/Vercel deployment never runs the producer.
+
 ## Antes de editar
 
 - Trabaja siempre sobre este proyecto principal; no uses worktrees ni archivos fuera del repo.

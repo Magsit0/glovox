@@ -3,52 +3,33 @@ import { Suspense } from "react";
 import { getMonthlyEarningsByCountry } from "@/lib/queries/comunidad";
 import { getMpMonthlyEarnings } from "@/lib/mercadopago";
 import EarningsChart from "@/components/charts/EarningsChart";
-import Skeleton from "@/components/Skeleton";
+import { requireClubSession } from "@/lib/club/report";
+import { loadLegacyEarnings } from "@/lib/club/legacy-earnings";
+import { getMonthlyPenToClpRates } from "@/lib/club/earnings-fx";
+import { earningsMonths, earningsYear } from "@/lib/club/earnings";
+import { localDay } from "@/lib/club/filters";
+import type { SearchParams } from "@/lib/club/types";
+import s from "@/components/club/theme.module.css";
 
-export const metadata: Metadata = {
-  title: "Venta Tecnología por Mes",
-};
-
+export const metadata: Metadata = { title: "Club Glovox · Venta Club" };
 export const dynamic = "force-dynamic";
-
-async function getPenToClpRate(): Promise<number> {
-  try {
-    const res = await fetch("https://open.er-api.com/v6/latest/PEN", {
-      next: { revalidate: 3600 },
-    });
-    if (!res.ok) throw new Error(`FX API ${res.status}`);
-    const json = await res.json();
-    return json.rates?.CLP ?? 100;
-  } catch {
-    return 100;
-  }
+async function EarningsSection({ country, year, today }: { country: string | null; year: number; today: string }) {
+  const earnings = await loadLegacyEarnings(country, { sales: getMonthlyEarningsByCountry, payments: getMpMonthlyEarnings });
+  const needsFx = earnings.data.some(row => row.month.startsWith(`${year}-`) && row.country === "peru" && row.revenue !== 0);
+  const rates = needsFx ? await getMonthlyPenToClpRates(year, today) : [];
+  return <EarningsChart rows={earningsMonths(earnings.data, earnings.mpData, rates, year, today, earnings.mpAvailable)}
+    year={year} currentYear={Number(today.slice(0, 4))} currentMonth={today.slice(0, 7)} mpAvailable={earnings.mpAvailable} />;
 }
-
-async function EarningsSection() {
-  const [data, mpData, penToClp] = await Promise.all([
-    getMonthlyEarningsByCountry(),
-    getMpMonthlyEarnings(),
-    getPenToClpRate(),
-  ]);
-  return <EarningsChart data={data} mpData={mpData} initialRate={penToClp} />;
-}
-
-export default async function EarningsPage() {
-  return (
-    <main id="main-content" className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:space-y-5 sm:px-6 sm:py-8">
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-5">
-        <div className="mb-5 flex flex-wrap items-baseline gap-3">
-          <h1 className="text-base font-semibold text-zinc-100">
-            Venta Tecnología por Mes — desde 2025
-          </h1>
-          <span className="text-xs text-zinc-500">
-            Incluye tickets devueltos · Chile (GLO%) y Perú (GLP%)
-          </span>
-        </div>
-        <Suspense fallback={<Skeleton height={560} />}>
-          <EarningsSection />
-        </Suspense>
-      </div>
-    </main>
-  );
+export default async function EarningsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const [session, params] = await Promise.all([requireClubSession(), searchParams]);
+  const today = localDay(new Date()), year = earningsYear(params.year, today);
+  return <>
+    <div className={s.pageHeading}><div><p className={s.eyebrow}>Club Glovox · Ventas</p><h1>Venta Club</h1>
+      <p className={s.subtitle}>Ventas de tickets y cobros de membresía, mes a mes. Perú se convierte a CLP con la tasa de cada mes.</p>
+    </div></div>
+    {session.user.country && <p className={s.callout}>Solo se muestran las ventas de tu país. Los cobros de membresía no tienen desglose por país y no están disponibles en esta vista.</p>}
+    <Suspense key={year} fallback={<div className={s.skeleton} style={{ height: 400 }} role="status" aria-label="Cargando Venta Club" />}>
+      <EarningsSection country={session.user.country} year={year} today={today} />
+    </Suspense>
+  </>;
 }

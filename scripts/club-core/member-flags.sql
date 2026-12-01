@@ -1,0 +1,7 @@
+-- Only derived eligibility flags are exposed; raw email remains inaccessible.
+CREATE OR REPLACE VIEW public.club_reporting_member_flags AS
+SELECT id,
+ (id IN ('cmr10g97800w0c9348l8jdvsz','cms6bawf70030c9usa5ceiu14','cms6bavui002xc9usg48eee0k','cms6baw4v002yc9usqymu0o4a','cms6baw9b002zc9usnpd640ux','cmqwwzh0v0000c9z3on4m6w03','cmqwwziv80002c9z3a0b191zh','cmqwwzi6q0001c9z323b519lr','cmr10dtis00pwc934a7cgo7ci','cmr10ehsm00roc934pnwex6uk','cmr10env200s3c934v3cirwy9') OR lower(email) ~ '@example[.](test|invalid)$') AS synthetic,
+ (id IN ('cmqk3k07z0000c9i04luzd6nt','cmqkj5iqn0002jr049vbkurg9','cmqquxpei0000lb04kpxh5oiv','cmr108cmm00b4c934rokh8fo6','cmqv1z6s50000ic04cevqcts6','cmr1894ba007rld04s1s4vkj2','cms94rdm40067jx04xgda4s8q','cmqv1fo320001lb04rpv9if1u','cmr10g97800w0c9348l8jdvsz','cmqv1i3440003lb04fgakg63w','cmqy6fn3w0000c9zs1yomqg2q','cmqmjpjch0002l4049qz2bw9k','cmr10fm9500ukc934b10n39wx','cmsaljwf30039l6049m5hddib','cmql6yh3m0000ju042jg1q2g3','cmr15g776000cl504x5bhohml','cmqv1i8da0004lb046tly8nrb','cmqv3ez450000l804b5g76216','cms6bawf70030c9usa5ceiu14','cms6bavui002xc9usg48eee0k','cms6baw4v002yc9usqymu0o4a','cms6baw9b002zc9usnpd640ux','cmqwwzh0v0000c9z3on4m6w03','cmqwwziv80002c9z3a0b191zh','cmqwwzi6q0001c9z323b519lr','cmr10dtis00pwc934a7cgo7ci','cmr10ehsm00roc934pnwex6uk','cmr10env200s3c934v3cirwy9') OR lower(email) ~ '(@glovox[.]cl|@example[.](test|invalid))$') AS excluded_from_membership
+FROM public."User";
+GRANT SELECT ON public.club_reporting_member_flags TO club_reporting_reader;

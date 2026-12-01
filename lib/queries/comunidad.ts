@@ -319,7 +319,7 @@ export type CountryMonthlyRow = {
   revenue: number;
 };
 
-export async function getMonthlyEarningsByCountry(): Promise<CountryMonthlyRow[]> {
+export async function getMonthlyEarningsByCountry(lockedCountry: string | null = null): Promise<CountryMonthlyRow[]> {
   const rows = await query<Record<string, unknown>>(`
     SELECT
       FORMAT_DATETIME('%Y-%m', FechaOrdenLocal) AS month,
@@ -334,9 +334,15 @@ export async function getMonthlyEarningsByCountry(): Promise<CountryMonthlyRow[]
       Referido LIKE 'FF%'
       AND FechaOrdenLocal >= '2025-01-01'
       AND (EventoID LIKE 'GLO%' OR EventoID LIKE 'GLP%')
+      ${lockedCountry ? `AND EventoID IN (
+        SELECT EventoID FROM \`${P}.glovox.categoriaEvento\`
+        GROUP BY EventoID
+        HAVING COUNT(DISTINCT NULLIF(UPPER(TRIM(Pais)), '')) = 1
+          AND MAX(NULLIF(UPPER(TRIM(Pais)), '')) = @lockedCountry
+      )` : ""}
     GROUP BY 1, 2
     ORDER BY 1, 2
-  `);
+  `, lockedCountry ? { lockedCountry } : undefined);
   return rows.map((r) => ({
     month: s(r.month),
     country: s(r.country) as "chile" | "peru",

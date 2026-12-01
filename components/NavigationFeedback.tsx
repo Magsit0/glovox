@@ -87,7 +87,7 @@ function NavigationFeedbackInner() {
       const a = e.target.closest("a[href]");
       if (!(a instanceof HTMLAnchorElement)) return;
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      if ((a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      if ((a.target && a.target !== "_self") || a.hasAttribute("download") || a.hasAttribute("data-no-navigation-progress")) return;
       startNavigation(a.href, a);
     };
     const onChange = (e: Event) => {

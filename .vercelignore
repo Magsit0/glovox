@@ -22,6 +22,7 @@ Consolidado Clases.pdf
 # Independent repositories and private local donation collection artifacts.
 glovox-tasks
 data-governance-ads
+data-governance-club
 .cache
 
 # Defaults del CLI, explícitos por si una versión los dejara de aplicar al
@@ -33,3 +34,6 @@ node_modules
 .env.local
 .env.*.local
 .DS_Store
+
+# Separately deployed Club ingestion service.
+scripts/club-core
