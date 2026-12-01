@@ -59,4 +59,14 @@ Historical baseline (2026-12-01 collection): 21 mapped events; Yoga 1,001 / CLP 
 - Browser verification covered real BigQuery results, the event table and unresolved row, page 1 → 2 → 3 navigation, preservation of scroll position, and the Bosko estimate panel. At a mobile viewport, the document had no horizontal overflow; wide tables scroll within their own regions. No browser errors were observed.
 - `next build` compiled successfully, then its global TypeScript phase failed on the pre-existing untracked nested project `glovox-tasks/app/admin/areas/[areaId]/tags/page.tsx` (`@/lib/prisma` missing). A separate TypeScript check of this application's app/components/lib/db/scripts/proxy/config passed, excluding the unrelated nested repositories. Those repositories and the main TypeScript configuration were left unchanged.
 
-This verification is local; it does not represent a production deployment. The temporary test server and session fixture were stopped afterward.
+The temporary test server and session fixture were stopped afterward. Production release verification is separate from these local checks.
+
+### Build isolation and release: 2026-12-01
+
+The build blocker is resolved in the normal project configuration. `tsconfig.json` excludes the independent nested `glovox-tasks` and `data-governance-ads` repositories, local `.cache` artifacts and `.vercel` output, while preserving the existing `docs` exclusion. ESLint and `.vercelignore` have matching boundaries. TypeScript validation remains enabled; neither nested repository was edited or deleted. Private collection files and local test sessions are not deployment inputs.
+
+The release is based on current upstream `main` (`c91dca6`), with only the donation feature and build isolation changes added. Full `npm run build`, `npm run lint`, `npm run check:deploy`, all 15 donation regression tests and the live BigQuery reconciliation passed after integration.
+
+Production uses the existing GitHub → Vercel integration for `Magsit0/glovox`, branch `main`, Vercel project `glovox/data-glovox`, domain `data.glovox.io`. Verify the exact release SHA in GitHub's Vercel commit status and Production deployment record, then check `/donations` in an authenticated browser. The currently connected Vercel account is scoped to another team, so its CLI cannot operate this production project; no project is recreated or relinked under that account.
+
+Application deployment does not collect or apply donation data. The recorded historical load and manual-refresh policy remain unchanged.
