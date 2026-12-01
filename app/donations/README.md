@@ -31,11 +31,11 @@ This delivery deliberately has no event/date/status filters: it shows the full r
 
 The existing section is retained in a collapsible panel, now sourced from BigQuery. Its historical policy is unchanged: approved legacy `DONATION` courtesies of at least CLP 2,000, oldest first, until gross reaches `3,598,186 / (1 - 0.0319)`. The fixed 3.19% fee, per-payment rounding and estimated net allocation are explicitly labeled, including the CSV. This is not the provider's actual fee or proof of a transfer to the project. It is a subset of the headline donations and must not be added again.
 
-## Manual refresh and deferred automation
+## Daily refresh and last-good data
 
-Use the collection and apply commands in the [ingestion runbook](../../scripts/donations/README.md). A successful verified apply updates the existing reporting views; reload `/donations` to read the new data. The page is dynamically rendered without a persistent application data cache. No cron, scheduler, webhook, polling or incremental ingestion is enabled by this change.
+The separately deployed [daily producer](../../scripts/donations/cloud/README.md) collects at **06:45 America/Santiago**, following the Club producer's authenticated Cloud Scheduler pattern. A successful verified transaction updates the existing reporting views; reload `/donations` to read the new data. The page is dynamically rendered without a persistent application data cache and never invokes ingestion.
 
-Before scheduling production ingestion, move/own the standalone pipeline in the ingestion repository, define updated-time discovery and reconciliation, and add monitoring for failed runs, stale data and growing unresolved totals. The generated governance catalog is intentionally not hand-edited.
+Failed or conflicting publications retain the last good data. The page warns when collection is missing or more than 36 hours old. Historical candidates awaiting a decision have an explicit count/amount notice within the unresolved section and a dedicated reason per payment. Those amounts remain in the headline total. No manual-update badge, notification recipient or automatic approval of candidates is added. The generated governance catalog is intentionally not hand-edited.
 
 ## Verification
 
@@ -94,3 +94,33 @@ This GitHub repository is public, so licensed font binaries are **not tracked**.
 Validation before release: production `npm run build` with the default Turbopack compiler, full lint of the release snapshot, deployment preflight and all 16 donation regression scenarios passed. A clean snapshot without copied font binaries successfully fetched and verified all three faces. The isolated build contains upstream `6061a44`, donation reconciliation/clarity commit `048b989`, and this scoped styling change; unrelated in-progress Club edits are excluded. The snapshot is private under `.cache/donation-backfill/release-20261201`, and the normal development server remains untouched.
 
 Browser verification used the actual built application and BigQuery at desktop 1440×1000, mobile 390×844 and short desktop 1024×600. Computed styles confirmed Cinetype, the page token, 20px cards and 22px figures. No viewport overflow occurred; mobile amounts remain 14px. Both desktop tables fit their containers, short-screen scroll regions stay at or below 70dvh, mobile page 1→2 lands at the pending heading, and the Bosko panel opens. The browser reported no application console errors. Anonymous users, missing grants and Peru retain their existing access behavior. The total remains 7,502 approved payments / CLP 17,125,766, including 3,102 approved unresolved payments / CLP 6,629,933; review detail contains 3,443 all-status records across 69 pages. No new collection or schedule is activated by this release.
+
+### Reviewed recovery and daily producer: 2026-12-01
+
+The owner subsequently approved applying 377 payment-level historical candidates
+and activating the independent daily producer. The [recovery execution record](../../scripts/donations/README.md#approved-recovery-applied-2026-12-01)
+documents CLP 774,000 associated without changing any financial field. The other
+64 approved candidates / CLP 149,000 remain explicitly pending in BigQuery and in
+the unresolved notice. Accepted decisions are retained across collections; pending
+ones cannot be automatically promoted. Rejected candidate attempts are unchanged.
+
+After the incremental discovery of four new GLO203 donations, the verified view
+shows 27 events and 7,506 approved payments / CLP 17,133,766. The unresolved bucket
+contains 2,725 approved payments / CLP 5,855,933, including the 64 candidates.
+All-status detail contains 3,066 records across 62 pages. The daily producer's
+first authenticated Scheduler run succeeded, preserving these figures and every
+review decision. Its schedule is 06:45 America/Santiago; the [cloud runbook](../../scripts/donations/cloud/README.md)
+records the actual execution and the limits of historical reconciliation.
+
+Validation: 22 donation regression scenarios passed (18 ingestion/recovery and
+four reporting/freshness cases). The isolated production build succeeded without
+including concurrent Club edits. The application's actual reader reconciled all
+financial buckets, 27 events, pending candidates, page boundaries and the unchanged
+Bosko allocation. Synthetic local sessions confirmed anonymous/grant/country
+gates and the oversized-page clamp. The built UI visibly rendered the 64-payment
+notice, the corrected unresolved balance and 62-page detail in the brandbook
+layout. No production users or authentication settings were changed.
+
+The source timestamp remains visible without an `Actualización manual` label.
+A new warning appears after 36 hours without a successful collection. The source
+pipeline and UI are deployed separately; loading the page never runs the producer.

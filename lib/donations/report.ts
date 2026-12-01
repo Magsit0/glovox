@@ -4,6 +4,11 @@ export type DonationEvent = {
   yoga: DonationBucket; cortesias: DonationBucket; total: DonationBucket;
 };
 
+export function donationDataIsStale(collectedAt: string | null, now = Date.now()) {
+  const at = collectedAt ? Date.parse(collectedAt) : NaN;
+  return !Number.isFinite(at) || now - at > 36 * 60 * 60 * 1000;
+}
+
 export function buildDonationTotals(events: DonationEvent[]) {
   const totals = {
     yoga: { count: 0, amount: 0 }, cortesias: { count: 0, amount: 0 },

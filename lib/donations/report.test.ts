@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildDonationTotals, buildJardinBoskoProject, donationPage, type DonationEvent } from "./report";
+import { buildDonationTotals, buildJardinBoskoProject, donationPage, donationDataIsStale, type DonationEvent } from "./report";
+
+test("daily ingestion freshness becomes stale after 36 hours or missing coverage", () => {
+  const now = Date.parse("2026-12-03T00:00:00Z");
+  assert.equal(donationDataIsStale("2026-12-02T09:45:00Z", now), false);
+  assert.equal(donationDataIsStale("2026-12-01T09:45:00Z", now), true);
+  assert.equal(donationDataIsStale(null, now), true);
+});
 
 test("unmapped and conflicting payments stay in the approved total without invented subtypes", () => {
   const rows: DonationEvent[] = [

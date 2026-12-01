@@ -34,6 +34,7 @@ async function main() {
   console.log(JSON.stringify({
     result: "passed", totals: dashboard.totals,
     mappedEvents: dashboard.events.filter((row) => row.mappingStatus === "mapped").length,
+    pendingHistoricalReview: dashboard.pendingReview,
     unmappedRecords: dashboard.pagination.total, pages: dashboard.pagination.pages,
     firstPageRows: dashboard.unmapped.length, lastPageRows: last.unmapped.length,
     collectedAt: dashboard.collectedAt, boskoPayments: project.allocatedCount,

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import styles from "./donations.module.css";
+import { donationDataIsStale } from "@/lib/donations/report";
 import type { DonationBucket, DonationEvent } from "@/lib/donations/report";
 import type { DonationDashboard } from "@/lib/queries/donations";
 
@@ -14,6 +15,10 @@ const reasons: Record<string, string> = {
   missing_event_external_id: "El evento de origen no tiene un código externo",
   conflicting_source_evidence: "Las fuentes indican eventos o tipos de donación distintos",
   unparseable_reference: "La referencia no permite identificar el origen",
+  historical_candidate_pending_review: "Evento candidato pendiente de revisión histórica",
+  historical_review_payment_mismatch: "El pago cambió respecto de la revisión histórica",
+  historical_review_source_conflict: "La revisión histórica y el origen indican eventos distintos",
+  historical_review_invalid_status: "La decisión histórica requiere revisión",
 };
 const statuses: Record<string, string> = {
   approved: "Aprobado", rejected: "Rechazado", cancelled: "Cancelado", refunded: "Reembolsado",
@@ -60,6 +65,7 @@ export default function DonationReport({ data }: { data: DonationDashboard }) {
       <div>
         <p>{data.firstPaymentAt && data.lastPaymentAt ? `Histórico recuperado: ${date(data.firstPaymentAt)} al ${date(data.lastPaymentAt)}` : "Aún no hay pagos en el histórico recuperado."}</p>
         <p className="mt-1">Datos consultados en origen: {data.collectedAt ? dateTime.format(new Date(data.collectedAt)) : "Sin carga registrada"} · Hora de Santiago</p>
+        {donationDataIsStale(data.collectedAt) && <p role="status" className="mt-2 font-bold text-[var(--color-text-primary)]">La última carga tiene más de 36 horas o no está registrada. Los totales pueden estar desactualizados.</p>}
       </div>
     </div>
     <section aria-label="Totales de donaciones" className="grid gap-4 lg:grid-cols-3">
@@ -120,6 +126,7 @@ export default function DonationReport({ data }: { data: DonationDashboard }) {
           <h2 id="unmapped-title" className="text-base font-bold leading-5">Pagos sin evento</h2>
           <p className="mt-2 text-[13px]"><strong className="font-bold">{paymentLabel(totals.unmapped.count)} {totals.unmapped.count === 1 ? "aprobado" : "aprobados"} · {clp.format(totals.unmapped.amount)}</strong> ya incluidos en el total.</p>
           <p className="mt-1 text-[13px] text-[var(--color-text-secondary)]">El detalle incluye todos los estados: {count.format(pagination.total)} registros. Los pagos rechazados, cancelados o reembolsados no suman al total aprobado.</p>
+          {data.pendingReview.count > 0 && <p className="mt-3 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-4 text-[13px]"><strong className="font-bold">{paymentLabel(data.pendingReview.count)} · {clp.format(data.pendingReview.amount)}</strong> tienen un evento candidato pendiente de revisión histórica. Siguen incluidos en los pagos sin evento.</p>}
         </div>
         {pagination.total === 0 ? <p className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-card)] p-6 text-sm">Todos los pagos tienen un evento asociado.</p> : <div className="overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-card)]">
           <div key={pagination.page} role="region" aria-label="Detalle de pagos sin evento" tabIndex={0} className="hidden max-h-[min(560px,70dvh)] overflow-auto md:block focus-visible:outline-2 focus-visible:-outline-offset-2">

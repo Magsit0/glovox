@@ -32,6 +32,7 @@ type SummaryRow = {
   coverage: {
     payment_count: Numeric; first_payment_at: Timestamp; last_payment_at: Timestamp;
     unmapped_count: Numeric; refunded_count: Numeric; refunded_amount: Numeric;
+    pending_review_count: Numeric; pending_review_amount: Numeric;
     charged_back_count: Numeric; charged_back_amount: Numeric;
   };
   collected_at: Timestamp;
@@ -63,6 +64,8 @@ export async function getDonationDashboard(requestedPage?: string | string[]) {
         SELECT AS STRUCT COUNT(*) payment_count,
           MIN(created_at) first_payment_at, MAX(created_at) last_payment_at,
           COUNTIF(mapping_status != 'mapped') unmapped_count,
+          COUNTIF(status = 'approved' AND mapping_reason = 'historical_candidate_pending_review') pending_review_count,
+          CAST(COALESCE(SUM(IF(status = 'approved' AND mapping_reason = 'historical_candidate_pending_review', gross_amount, 0)), 0) AS STRING) pending_review_amount,
           COUNTIF(status = 'refunded') refunded_count,
           CAST(COALESCE(SUM(refunded_amount), 0) AS STRING) refunded_amount,
           COUNTIF(status = 'charged_back') charged_back_count,
@@ -99,6 +102,7 @@ export async function getDonationDashboard(requestedPage?: string | string[]) {
     firstPaymentAt: timestamp(summary.coverage.first_payment_at),
     lastPaymentAt: timestamp(summary.coverage.last_payment_at),
     paymentCount: numeric(summary.coverage.payment_count),
+    pendingReview: { count: numeric(summary.coverage.pending_review_count), amount: numeric(summary.coverage.pending_review_amount) },
     refundedCount: numeric(summary.coverage.refunded_count),
     refundedAmount: numeric(summary.coverage.refunded_amount),
     chargedBackCount: numeric(summary.coverage.charged_back_count),
