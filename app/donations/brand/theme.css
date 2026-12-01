@@ -1,0 +1,342 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   Glovox brandbook — design tokens (Tailwind v4, CSS-first)
+
+   Portable copy of the club's theme (club-glovox-v1/packages/ui/src/styles/
+   globals.css, @theme block + gradients + type scale), trimmed of the club's
+   page-specific animation CSS and extended with the handful of semantic tokens
+   the brandbook needs (text-tertiary, surface-tint, surface-brand-hero, border-
+   focus). Origin of the primitives: the designer's Figma app flow
+   (1eb0klu6JQKWDaeD6SBDo8). When a primitive changes here, change it there too.
+
+   Install (Tailwind v4):   @import "tailwindcss"; @import "./theme.css";
+   Install (Tailwind v3):   see references/retrofit.md — map the primitives into
+                            tailwind.config.js theme.extend, and paste the :root,
+                            @layer and @media blocks below into globals.css.
+   Install (no Tailwind):   replace `@theme {` with `:root {` and drop the
+                            @import line — every token is a plain custom property.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+/* `static` so EVERY token is emitted as a CSS variable, not only the ones a
+   utility class uses — charts, canvases and inline styles read them with
+   getComputedStyle and would otherwise get "" for an unused token. */
+@theme static {
+  /* Once the audit reports 0 hits, uncomment this line: it deletes Tailwind's
+     default palette so `bg-blue-600` or `text-gray-500` generate NOTHING and an
+     off-palette class is visible at once. Keep it commented during a retrofit —
+     mid-migration it would blank every default-coloured element silently. */
+  /* --color-*: initial; */
+
+  /* ── Brand hues — one value per class, the same on every screen ────────── */
+  --color-orange-500: #ff4d1d; /* Naranjo — brand orange, the primary action */
+  --color-orange-50: #fff0eb; /* tint — callouts, selected rows, hover fills */
+  --color-orange-100: #ffdacc; /* deeper tint — pressed state of a tinted fill */
+
+  --color-pink-300: #e79ddc; /* Rosa — lives inside the warm gradient */
+
+  --color-lime-400: #e1ff4a; /* Lima — highlight / PRIME / promo, sparingly */
+
+  --color-green-400: #00c335; /* Verde — success, positive numbers */
+  --color-green-600: #008a24; /* Verde fuerte — success text on white */
+
+  --color-cyan-400: #4ae7ff; /* Cyan — end of the points gradient */
+
+  /* ── Neutrals — one ramp. Ink (#1e1e1e) is the designer's text and border. */
+  --color-neutral-0: #ffffff; /* paper — cards */
+  --color-neutral-50: #f5f5f5; /* page ground, image placeholders */
+  --color-neutral-200: #e3e3e3; /* Gris — hairlines, dividers */
+  --color-neutral-400: #a8a8a8; /* disabled, tertiary text, footnotes */
+  --color-neutral-500: #6b6b6b; /* secondary text */
+  --color-neutral-700: #3a3a3a; /* mid grey — icons at rest */
+  --color-ink: #1e1e1e; /* Ink — text + strong borders */
+  --color-neutral-950: #000000; /* true black — PRIME badge only */
+  --color-surface-stage: #1a1a1a; /* the club's dark stage — OUT of the light brandbook */
+
+  /* ── Danger ─────────────────────────────────────────────────────────────── */
+  --color-red-500: #e53935; /* fills, icons, borders (4.2:1 on white — not text) */
+  --color-red-600: #ff3d1f; /* the club's danger fill (3.5:1 on white — not text) */
+  --color-red-700: #c0392b; /* danger TEXT on white, 5.4:1 — brandbook addition,
+                               the value the admin already used ad hoc 25× */
+
+  /* ── Semantic tokens — the names components should use ──────────────────── */
+  --color-surface-page: var(--color-neutral-50); /* #f5f5f5 ground, like the emails */
+  --color-surface-card: var(--color-neutral-0);
+  --color-surface-muted: var(--color-neutral-50); /* wells inside a card */
+  --color-surface-tint: var(--color-orange-50); /* callout / selected / hover */
+  --color-surface-brand-orange: var(--color-orange-500);
+  --color-surface-brand-pink: var(--color-pink-300);
+
+  /* Contrast on white, measured: ink 16.6:1 · secondary 5.7:1 · tertiary 2.4:1
+     · orange 3.3:1 · red-700 5.4:1 · green-600 4.5:1. AA needs 4.5:1 for text
+     under 24px (18.66px bold) and 3:1 for large text, icons and borders. */
+  --color-text-primary: var(--color-ink);
+  --color-text-secondary: var(--color-neutral-500); /* the smallest text colour that passes */
+  --color-text-tertiary: var(--color-neutral-400); /* disabled, placeholders, decorative dashes ONLY — fails AA as text */
+  --color-text-on-brand: var(--color-ink); /* ink on orange 5.0:1, on pink 8.1:1 — the only text colour for brand fills */
+  --color-text-on-dark: var(--color-neutral-0);
+  --color-text-brand: var(--color-orange-500); /* orange as text passes only ≥24px / 18.66px bold; below that use it on icons, underlines, borders (3:1 rule) */
+  --color-text-danger: var(--color-red-700);
+
+  --color-accent-promo: var(--color-lime-400);
+  --color-accent-cta-pink: var(--color-pink-300);
+
+  --color-status-success: var(--color-green-400);
+  --color-status-success-strong: var(--color-green-600);
+  --color-status-danger: var(--color-red-600); /* dots, icons, borders — not text */
+
+  --color-border-subtle: var(--color-neutral-200);
+  --color-border-strong: var(--color-ink);
+  --color-border-brand: var(--color-orange-500);
+  --color-border-focus: var(--color-ink);
+
+  /* ── Spacing — 4px grid ─────────────────────────────────────────────────── */
+  --spacing-1: 4px;
+  --spacing-2: 8px;
+  --spacing-3: 12px;
+  --spacing-4: 16px;
+  --spacing-6: 24px;
+  --spacing-8: 32px;
+
+  /* ── Radius — three sizes + pill. Cards 20, controls & popovers 12, chips 8. */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-pill: 9999px;
+
+  /* ── Type — GT Cinetype via next/font/local (assets/fonts.ts) ───────────── */
+  --font-sans: var(--font-cinetype), "Helvetica Neue", Arial, sans-serif;
+  --font-mono:
+    var(--font-cinetype-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Gradients + easings live on :root — Tailwind emits no utilities for them;
+   apply with `[background:var(--gradient-warm)]` or inline style. */
+:root {
+  /* Orange→pink, the brand gradient. 2-stop is the design truth; the old
+     3-stop coral version was retired. Vertical in the app, diagonal in emails. */
+  --gradient-warm: linear-gradient(
+    180deg,
+    var(--color-orange-500) 0%,
+    var(--color-pink-300) 100%
+  );
+  --gradient-warm-hero: linear-gradient(
+    155deg,
+    var(--color-orange-500) 0%,
+    #f06a54 45%,
+    var(--color-pink-300) 100%
+  );
+  --gradient-brand: var(--gradient-warm);
+  /* Green→cyan, the numbers gradient (puntos / ranking). Cyan holds from 74.5%. */
+  --gradient-points: linear-gradient(
+    180deg,
+    var(--color-green-400) 0%,
+    var(--color-cyan-400) 74.519%
+  );
+
+  /* Easings (Emil Kowalski, "Animations on the Web"). Enter with out-quint,
+     exit with in-cubic; exits shorter than enters. */
+  --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-cubic: cubic-bezier(0.32, 0, 0.67, 0);
+  --ease-out-back-soft: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+@layer base {
+  html,
+  body {
+    background: var(--color-surface-page);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    min-height: 100dvh;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  /* Tailwind v4's reset drops `cursor: pointer` on buttons. Restore it. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href],
+  summary,
+  [type="submit"]:not(:disabled),
+  [type="reset"]:not(:disabled),
+  [type="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* Type scale as component classes — the club's names, so a snippet copied
+   from the club or the admin keeps working. Backoffice-density sizes (13/12/11)
+   are added at the end; they are what the admin uses for table and meta text. */
+@layer components {
+  .text-display-xl {
+    font-weight: 700;
+    font-size: 56px;
+    line-height: 64px;
+    letter-spacing: -0.02em;
+  }
+  .text-display-l {
+    font-weight: 700;
+    font-size: 32px;
+    line-height: 40px;
+    letter-spacing: -0.01em;
+  }
+  .text-title {
+    /* page title */
+    font-weight: 700;
+    font-size: 24px;
+    line-height: 30px;
+  }
+  .text-heading-h1 {
+    /* card title */
+    font-weight: 700;
+    font-size: 16px;
+    line-height: 20px;
+    letter-spacing: 0.02em;
+  }
+  .text-heading-h2 {
+    /* section eyebrow */
+    font-weight: 500;
+    font-size: 16px;
+    line-height: 24px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .text-body {
+    font-weight: 400;
+    font-size: 14px;
+    line-height: 24px;
+  }
+  .text-body-strong {
+    font-weight: 700;
+    font-size: 14px;
+    line-height: 24px;
+  }
+  .text-caption {
+    font-weight: 400;
+    font-size: 14px;
+    line-height: 18px;
+  }
+  .text-caption-strong {
+    font-weight: 700;
+    font-size: 14px;
+    line-height: 18px;
+    letter-spacing: 0.02em;
+  }
+  .text-cta {
+    font-weight: 500;
+    font-size: 14px;
+    line-height: 16px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .text-ui {
+    /* default control / table text */
+    font-weight: 400;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .text-meta {
+    /* secondary line under a title, table meta */
+    font-weight: 400;
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .text-footnote {
+    font-weight: 400;
+    font-size: 11px;
+    line-height: 16px;
+  }
+  .text-eyebrow {
+    /* table header, group label */
+    font-weight: 700;
+    font-size: 11px;
+    line-height: 16px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .text-figure {
+    /* the big number on a KPI card */
+    font-weight: 700;
+    font-size: 22px;
+    line-height: 26px;
+    font-variant-numeric: tabular-nums;
+  }
+  .text-mono-date {
+    font-family: var(--font-mono);
+    font-weight: 400;
+    font-size: 16px;
+    line-height: 20px;
+  }
+  .text-mono-chip {
+    font-family: var(--font-mono);
+    font-weight: 400;
+    font-size: 14px;
+    line-height: 18px;
+  }
+
+  /* Overlay scrim behind sheets and modals — dim + blur, never a flat black. */
+  .app-scrim {
+    background-color: rgba(30, 30, 30, 0.25);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+  }
+}
+
+/* Skeleton — a pulsing muted block with a shimmer. Use `data-skeleton` on any
+   div; `data-tone="dark"` only on dark surfaces. */
+[data-skeleton] {
+  background-color: var(--color-neutral-200);
+  animation: skeleton-pulse 1.6s ease-in-out infinite;
+}
+[data-skeleton][data-tone="dark"] {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+[data-skeleton]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: skeleton-shimmer 1.8s var(--ease-out-quint) infinite;
+  pointer-events: none;
+}
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+@keyframes skeleton-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-skeleton],
+  [data-skeleton]::after {
+    animation: none !important;
+  }
+}
+
+/* iOS zoom floor. Mobile Safari zooms into any focused field under 16px and
+   leaves the page scaled. The whole scale is 13–14px, so pin the RENDERED size
+   on coarse pointers and let the design stand on mouse pointers. Unlayered on
+   purpose: it must beat `.text-body` on the element. */
+@media (pointer: coarse) {
+  input:not([type="hidden"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}

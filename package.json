@@ -26,7 +26,10 @@
     "test:dias-evento": "tsx lib/marketing/diasEvento.checks.ts",
     "test:filtros": "tsx lib/filters/facetas.checks.ts",
     "test:vistas-rapidas": "tsx lib/marketing/vistasRapidas.checks.ts",
-    "audit:atribucion": "dotenv -e .env.local -- tsx scripts/audit-atribucion.ts"
+    "audit:atribucion": "dotenv -e .env.local -- tsx scripts/audit-atribucion.ts",
+    "prepare:donation-fonts": "node scripts/donations/prepare-fonts.mjs",
+    "prebuild": "npm run prepare:donation-fonts",
+    "predev": "npm run prepare:donation-fonts"
   },
   "dependencies": {
     "@ai-sdk/google": "^3.0.80",

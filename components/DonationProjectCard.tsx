@@ -2,6 +2,7 @@
 
 import type { DonationProject } from "@/lib/donations/report";
 import { Download } from "lucide-react";
+import styles from "@/app/donations/donations.module.css";
 
 const clp = new Intl.NumberFormat("es-CL", {
   style: "currency",
@@ -58,23 +59,23 @@ export default function DonationProjectCard({ project }: { project: DonationProj
   const progress = Math.min(project.allocatedNet / project.targetNet, 1);
 
   return (
-    <div className="bg-white border border-[#E5E5E5] rounded-lg p-6">
+    <div className="bg-[var(--color-surface-card)] border border-[var(--color-border-subtle)] rounded-[var(--radius-lg)] p-6">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
         <div>
-          <h3 className="font-display font-bold text-xl text-[#333333]">{project.name}</h3>
-          <p className="font-sans text-sm text-[#666666] mt-1">
+          <h3 className="font-bold text-base text-[var(--color-text-primary)]">{project.name}</h3>
+          <p className="text-sm text-[var(--color-text-secondary)] mt-1">
             Objetivo: {clp.format(project.targetNet)} neto · Bruto necesario:{" "}
             {clp.format(project.grossNeeded)}
           </p>
-          <p className="mt-2 max-w-2xl text-sm text-[#666666]">
+          <p className="mt-2 max-w-2xl text-sm text-[var(--color-text-secondary)]">
             Estimación histórica: cortesías DONATION de al menos $2.000, por orden de pago,
             con comisión fija estimada de 3,19%. No acredita transferencias al proyecto.
             Estos pagos ya están incluidos en los totales de donaciones.
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-sans text-xs font-medium text-[#333333] bg-white border border-[#E5E5E5]">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#9F99F8]" />
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-sm)] text-xs font-bold text-[var(--color-text-primary)] bg-[var(--color-surface-card)] border border-[var(--color-border-subtle)]">
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-surface-brand-orange)]" />
           {project.allocatedCount} pagos en la estimación
         </span>
       </div>
@@ -86,9 +87,9 @@ export default function DonationProjectCard({ project }: { project: DonationProj
           { label: "Neto estimado", value: project.allocatedNet },
           { label: "Bruto considerado", value: project.allocatedGross },
         ].map(({ label, value }) => (
-          <div key={label} className="bg-[#FAFAFA] rounded-lg px-4 py-3">
-            <p className="font-sans text-xs text-[#666666]">{label}</p>
-            <p className="font-display font-bold text-2xl text-[#333333] mt-1 leading-none tabular-nums">
+          <div key={label} className="bg-[var(--color-surface-muted)] rounded-[var(--radius-lg)] px-4 py-3">
+            <p className="text-xs text-[var(--color-text-secondary)]">{label}</p>
+            <p className="font-bold text-[22px] text-[var(--color-text-primary)] mt-1 leading-none tabular-nums">
               {clp.format(value)}
             </p>
           </div>
@@ -98,14 +99,14 @@ export default function DonationProjectCard({ project }: { project: DonationProj
       {/* Progress bar */}
       <div className="mb-6">
         <div className="flex items-center justify-between mb-1.5">
-          <span className="font-sans text-xs text-[#666666]">Progreso hacia objetivo</span>
-          <span className="font-sans text-xs font-medium text-[#333333] tabular-nums">
+          <span className="text-xs text-[var(--color-text-secondary)]">Progreso hacia objetivo</span>
+          <span className="text-xs font-bold text-[var(--color-text-primary)] tabular-nums">
             {(progress * 100).toFixed(1)}%
           </span>
         </div>
-        <div className="h-2 bg-[#F0F0F0] rounded-full overflow-hidden">
+        <div className="h-2 bg-[var(--color-surface-muted)] rounded-full overflow-hidden">
           <div
-            className="h-full bg-[#9F99F8] rounded-full"
+            className="h-full bg-[var(--color-surface-brand-orange)] rounded-full"
             style={{ width: `${progress * 100}%` }}
           />
         </div>
@@ -115,23 +116,23 @@ export default function DonationProjectCard({ project }: { project: DonationProj
       <div className="flex justify-end mb-4">
         <button
           onClick={() => downloadCsv(project)}
-          className="inline-flex items-center gap-2 bg-white border border-[#E5E5E5] rounded-lg px-4 py-2 font-sans font-medium text-sm text-[#333333] hover:bg-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#9F99F8] transition-colors cursor-pointer"
+          className={`${styles.button} gap-2`}
         >
-          <Download className="w-4 h-4 text-[#666666]" />
+          <Download className="w-4 h-4 text-[var(--color-text-secondary)]" />
           Descargar CSV
         </button>
       </div>
 
       {/* Table */}
-      <div className="bg-white border border-[#E5E5E5] rounded-lg overflow-auto max-h-[480px]">
-        <table className="w-full min-w-[700px] text-left">
+      <div className="bg-[var(--color-surface-card)] border border-[var(--color-border-subtle)] rounded-[var(--radius-lg)] overflow-auto max-h-[480px]">
+        <table className={`${styles.table} min-w-[700px] text-left`}>
           <thead>
-            <tr className="bg-[#FAFAFA] border-b border-[#E5E5E5] sticky top-0 z-10">
+            <tr className="bg-[var(--color-surface-muted)] border-b border-[var(--color-border-subtle)] sticky top-0 z-10">
               {["Fecha", "ID", "Bruto (CLP)", "Comisión est. (CLP)", "Neto est. (CLP)", "Neto acumulado est. (CLP)", "Estimación"].map(
                 (h) => (
                   <th
                     key={h}
-                    className="font-sans text-xs font-medium text-[#666666] px-4 py-3 uppercase tracking-wide text-left last:text-right"
+                    className="text-xs font-bold text-[var(--color-text-secondary)] px-4 py-3 uppercase tracking-wide text-left last:text-right"
                   >
                     {h}
                   </th>
@@ -147,28 +148,28 @@ export default function DonationProjectCard({ project }: { project: DonationProj
                 <tr
                   key={row.id}
                   className={[
-                    "border-b border-[#E5E5E5] hover:bg-[#FAFAFA] transition-colors duration-150",
-                    isFirstUnallocated ? "border-t-2 border-t-[#9F99F8]" : "",
+                    "border-b border-[var(--color-border-subtle)] hover:bg-[var(--color-surface-tint)] transition-colors duration-150",
+                    isFirstUnallocated ? "border-t-2 border-t-[var(--color-border-brand)]" : "",
                   ].join(" ")}
                 >
-                  <td className="font-sans text-sm text-[#333333] px-4 py-3">{fmt(row.date)}</td>
-                  <td className="font-sans text-sm text-[#666666] px-4 py-3 tabular-nums">{row.id}</td>
-                  <td className="font-sans text-sm text-[#333333] px-4 py-3 tabular-nums text-right">
+                  <td className="text-sm text-[var(--color-text-primary)] px-4 py-3">{fmt(row.date)}</td>
+                  <td className="text-sm text-[var(--color-text-secondary)] px-4 py-3 tabular-nums">{row.id}</td>
+                  <td className="text-sm text-[var(--color-text-primary)] px-4 py-3 tabular-nums text-right">
                     {clp.format(row.gross)}
                   </td>
-                  <td className="font-sans text-sm text-[#666666] px-4 py-3 tabular-nums text-right">
+                  <td className="text-sm text-[var(--color-text-secondary)] px-4 py-3 tabular-nums text-right">
                     {clp.format(row.fee)}
                   </td>
-                  <td className="font-sans text-sm text-[#333333] px-4 py-3 tabular-nums text-right">
+                  <td className="text-sm text-[var(--color-text-primary)] px-4 py-3 tabular-nums text-right">
                     {clp.format(row.net)}
                   </td>
-                  <td className="font-sans text-sm text-[#333333] px-4 py-3 tabular-nums text-right">
+                  <td className="text-sm text-[var(--color-text-primary)] px-4 py-3 tabular-nums text-right">
                     {clp.format(row.runningNet)}
                   </td>
                   <td className="px-4 py-3 text-right">
                     {row.allocated && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-sans text-xs font-medium text-[#333333] bg-white border border-[#E5E5E5]">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#B1D750]" />
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-sm)] text-xs font-bold text-[var(--color-text-primary)] bg-[var(--color-surface-card)] border border-[var(--color-border-subtle)]">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-status-success-strong)]" />
                         Incluido
                       </span>
                     )}

@@ -1,0 +1,128 @@
+.root {
+  color-scheme: light;
+  background: var(--color-surface-page);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.root a {
+  text-decoration-color: var(--color-border-brand);
+}
+
+.root :is(a, button, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+.root [role="region"]:focus-visible {
+  outline-offset: -2px;
+}
+
+.kpi {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-card);
+}
+
+.kpiTotal {
+  border-top: 3px solid var(--color-border-brand);
+  padding-top: 18px;
+}
+
+.figure {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 26px;
+  font-variant-numeric: tabular-nums;
+}
+
+.table {
+  width: 100%;
+  font-size: 13px;
+}
+
+.table thead {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.table thead th {
+  white-space: normal;
+}
+
+.table thead th span {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.table tbody th {
+  font-weight: 400;
+}
+
+.table tbody tr:hover,
+.table tbody tr:hover > td {
+  background: var(--color-surface-tint);
+}
+
+.root [data-event-meta="identity"] {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.identity {
+  font-family: var(--font-mono);
+}
+
+.button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-pill);
+  padding: 8px 16px;
+  background: var(--color-surface-card);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--color-surface-tint);
+}
+
+.primaryButton {
+  border-color: var(--color-border-brand);
+  padding-inline: 20px;
+  background: var(--color-surface-brand-orange);
+  color: var(--color-text-on-brand);
+  font-weight: 700;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 4px 10px;
+  background: var(--color-surface-muted);
+  font-size: 11px;
+}
+
+.status[data-payment-status="approved"] {
+  background: color-mix(in srgb, var(--color-status-success) 15%, var(--color-surface-card));
+}
+
+@media (max-width: 767px) {
+  .kpi { padding: 16px; }
+  .kpiTotal { padding-top: 14px; }
+}

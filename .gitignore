@@ -62,3 +62,6 @@ Consolidado Clases.pdf
 # Independent local repositories, not part of this application's build or deploy.
 /glovox-tasks/
 /data-governance-ads/
+
+# Licensed donation webfonts are verified and fetched during dev/build.
+/app/donations/brand/fonts/
