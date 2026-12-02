@@ -1,4 +1,4 @@
-# Club release evidence — 2026-12-01
+# Club release evidence — 2026-12-01–02
 
 ## Scope and reviewed implementation
 
@@ -55,7 +55,9 @@ Country isolation has automated module-level coverage. An actual existing countr
 account has not been exercised in the browser; no account was impersonated or granted new
 permissions for testing. Operational failed-run, retention and 36-hour absence notifications
 also need an explicitly authorized recipient. The dashboard freshness warning and Scheduler
-retries exist, but do not replace notifications. Owner disposition is pending at release prep.
+retries exist, but do not replace notifications. The owner requested more detail on these two items on December 2; neither has been
+accepted as deferred or authorized for further access/notification changes. Publication
+was explicitly authorized and is complete; these acceptance items keep closeout open.
 
 ## Publication status
 
@@ -66,5 +68,48 @@ Git integration and GitHub deployment/status evidence, without relinking or crea
 
 The initial producer deployed on 2026-12-01. Scheduler runs at 06:30 America/Santiago,
 concurrency/max instances one, with authenticated invocation only. The reviewed UTC,
-retention and safe-diagnostic corrections still await this release's cloud rollout.
-Final commit, deployment, live manifest and application checks will be recorded after verification.
+retention and safe-diagnostic corrections deployed as revision `club-core-daily-00004-siw`
+at 22:41:07Z. The source is application commit `3e1a927b0c633bdd03e93a52aa7610f888a67ccd`.
+
+The first authenticated Scheduler invocation published `d66d72c5-fe66-46af-aaea-cf63d7acc261`
+at 22:42:03Z: 10,349 members, 10,487 codes and 108 events. All view IDs were unique; the
+retention transaction completed without error. The application reader reconciled that
+run against independent SQL, including all November ranks and amounts.
+
+A second invocation published `064fdf44-93c4-4ee5-9d37-b6ccadb536b6` at 22:43:53Z:
+10,350 members, 10,488 codes and 108 events. All 20,944 unchanged prior rows preserved
+`changed_at`; all historical aliases remained and no code owner was orphaned. Both
+retention scripts reached DONE without error; the second completed at 22:44:11Z.
+The runtime identity, single-instance/concurrency limits and dedicated Scheduler-only
+invoker policy were rechecked. The daily job remains ENABLED with its existing schedule.
+
+## Production acceptance — 2026-12-02
+
+GitHub main contains application commit `3e1a927b0c633bdd03e93a52aa7610f888a67ccd`.
+The [Vercel deployment](https://vercel.com/glovox/data-glovox/4VwRvfVWpmqQnHpoboNcf6aTjPMB)
+and GitHub Production deployment `8210779778` reached success at 22:44:45Z on December 1.
+The production deployment URL is `https://data-glovox-dr626o0ki-glovox.vercel.app`;
+the requested live domain was tested at `https://data.glovox.io/club`.
+
+Normal authenticated browser acceptance verified Summary's current-year default,
+Members/ranking for November, Events and the Piknic #4 detail (197 tickets / 87 sellers),
+and the light Venta Club view for 2025/2026. Historical monthly FX loaded in production,
+including September 2025. The downloaded ranking has 298 rows / 822 tickets, descending
+counts and correct competition ranks; original-currency totals match independent SQL.
+Both annual Venta Club CSVs have 12 rows and match all 23 previously reconciled monthly
+rates, observation counts, observation dates, conversions and totals at export precision.
+December has no published reference and zero PEN sales; no rate is invented. A request
+without session credentials to the CSV route redirects to sign-in (HTTP 307).
+
+The first automatic daily run published `91f9bd00-d027-4b1e-8aab-4926b02ab883` at
+2026-12-02 09:30:39Z (06:30 America/Santiago), extracted at 09:30:26Z. It contains
+10,361 members, 10,499 aliases and 108 events. The actual application reader consumed
+this run and again reconciled all November counts, ranks, amounts, scope and event totals.
+The live browser shows this 06:30 dimension refresh and the separately updated ticket feed.
+This is warehouse/application evidence; the administrative GCP login expired on December 2,
+so no claim is made about that day's runtime log inspection. Earlier manual-run HTTP 200,
+IAM configuration and completed retention jobs were verified before expiry.
+
+Private CSVs, manifests, build logs and reconciliation receipts remain outside Git in
+`.cache/club-preview/closeout/` or the owner's Downloads directory. No secrets, member
+records or browser session state are published in this release record.
