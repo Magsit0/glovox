@@ -17,8 +17,8 @@ import {
   type OnepagerIngresoRow,
 } from "@/lib/queries/onepager";
 import { getCierreEvento, getCierreEventos } from "@/lib/queries/cierreEventos";
-import { getRebatePorcentaje } from "@/lib/queries/rebate";
-import { rebateFrom } from "@/lib/constants/rebate";
+import { getRebatePorcentaje, getRebatePorcentajesMap } from "@/lib/queries/rebate";
+import { REBATE_PCT_DEFAULT, rebateFrom } from "@/lib/constants/rebate";
 import { brutoToNeto } from "@/lib/constants/tax";
 import {
   getMarcaClientes,
@@ -31,11 +31,13 @@ import {
   getMesasVipClientes,
   getMesasVipMatrix,
   getMesasVipAggByEvento,
+  getMesasVipAggMap,
 } from "@/lib/queries/mesasVip";
 import {
   getMarcaClientesConTag,
   getMediosMatrix,
   getMediosAggByEvento,
+  getMediosAggMap,
 } from "@/lib/queries/medios";
 import {
   getMarcaClientesConTagProducto,
@@ -47,6 +49,7 @@ import {
   getOnepagerFacturacionMap,
   getOnepagerCostosByEvento,
   getOnepagerFacturasByEvento,
+  getOnepagerVentaUnabaseMap,
 } from "@/lib/queries/onepagerCostos";
 import EventSelector from "@/components/onepager/EventSelector";
 import BrutalChartPanel from "@/components/onepager/BrutalChartPanel";
@@ -200,6 +203,10 @@ async function ListadoSection() {
     productoMatrix,
     costosMap,
     facturacionMap,
+    ventaUnabaseMap,
+    rebatePctMap,
+    mesasVipMap,
+    mediosMap,
   ] = await Promise.all([
     getOnepagerListadoKpis(),
     getCierreEventos(),
@@ -215,13 +222,46 @@ async function ListadoSection() {
     getProductoMatrix(),
     getOnepagerCostosMap(),
     getOnepagerFacturacionMap(),
+    getOnepagerVentaUnabaseMap(),
+    getRebatePorcentajesMap(),
+    getMesasVipAggMap(),
+    getMediosAggMap(),
   ]);
 
   const asistMap = new Map<string, number | null>();
   const cat2Map = new Map<string, string>();
+  const cargoMap = new Map<string, number>();
   for (const c of cierres) {
     asistMap.set(c.eventoId, c.totalAsistentes);
     if (c.categoriaEvento2) cat2Map.set(c.eventoId, c.categoriaEvento2);
+    if (c.totalCargoServicio != null) cargoMap.set(c.eventoId, c.totalCargoServicio);
+  }
+
+  // Producto neto por evento: el precio afecto trae IVA (÷1,19); el exento ya
+  // es neto. Mismo criterio que getProductoAggByEvento.
+  const productoMap = new Map<string, number>();
+  for (const c of productoMatrix) {
+    const neto = c.exento ? Math.round(c.precio) : brutoToNeto(c.precio);
+    productoMap.set(c.eventoId, (productoMap.get(c.eventoId) ?? 0) + neto);
+  }
+
+  // Ingresos NETOS del evento según las fuentes del onepager — las mismas 7 y
+  // la misma aritmética que las cards de la vista por evento (IngresosResumen):
+  // tickets y FF&BB brutos ÷1,19; rebate = % imputado (rebate_config) × cargo
+  // por servicio de cierreEventos, ÷1,19; imputaciones ya netas.
+  function ingresosNetoDe(eventoId: string, ventaTickets: number, ventaFfBb: number): number {
+    const cargo = cargoMap.get(eventoId);
+    const rebateBruto =
+      cargo != null ? rebateFrom(cargo, rebatePctMap.get(eventoId) ?? REBATE_PCT_DEFAULT) : 0;
+    return (
+      brutoToNeto(ventaTickets) +
+      brutoToNeto(rebateBruto) +
+      brutoToNeto(ventaFfBb) +
+      (marcaMap.get(eventoId) ?? 0) +
+      (mesasVipMap.get(eventoId) ?? 0) +
+      (mediosMap.get(eventoId) ?? 0) +
+      (productoMap.get(eventoId) ?? 0)
+    );
   }
 
   const rows: OnepagerListadoTableRow[] = listado.map((r) => ({
@@ -238,6 +278,8 @@ async function ListadoSection() {
     // Unabase (neto). null = el evento no tiene negocio vigente con datos.
     costos:           costosMap.get(r.eventoId)?.gastoNeto ?? null,
     facturado:        facturacionMap.get(r.eventoId)?.ventaNeta ?? null,
+    ingresosNeto:     ingresosNetoDe(r.eventoId, r.ventaTickets, r.ventaFfBb),
+    ventaUnabase:     ventaUnabaseMap.get(r.eventoId)?.ventaNeta ?? null,
   }));
 
   return (

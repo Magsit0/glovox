@@ -33,6 +33,7 @@ import { query } from "@/lib/bigquery";
 const P = process.env.BIGQUERY_PROJECT_ID;
 const GASTOS = `\`${P}.marts.finanzas_gastos\``;
 const VENTAS = `\`${P}.marts.finanzas_ventas\``;
+const NEGOCIOS = `\`${P}.marts.finanzas_negocios\``;
 const CATEGORIA_EVENTO = `\`${P}.glovox.categoriaEvento\``;
 
 // EventoID derivado de la referencia del negocio (los marts en este SELECT no
@@ -233,6 +234,37 @@ export async function getOnepagerFacturacionMap(): Promise<
       docs: n(r.docs),
       negocios: n(r.negocios),
     });
+  }
+  return map;
+}
+
+/**
+ * Venta neta de la Nota de Venta en Unabase (marts.finanzas_negocios.venta_neta
+ * = maestro total_neto, lo que la vista llama `ingreso_imputado`) agregada por
+ * evento. Es la cifra que /cierre-negocio dice que "debe calzar con el total de
+ * Inputs externos", así que el listado la compara con lo que suman las fuentes
+ * del onepager. Se usa la NV y no lo facturado porque lo facturado es parcial
+ * mientras el evento no se factura completo (GLO216: NV $267M, facturado $0).
+ * Mismo cruce por EventoID (referencia) y mismo universo que los costos.
+ */
+export async function getOnepagerVentaUnabaseMap(): Promise<
+  Map<string, { ventaNeta: number; negocios: number }>
+> {
+  const rows = await query<Record<string, unknown>>(`
+    WITH ${CAT_CTE}
+    SELECT
+      c.EventoID                   AS evento_id,
+      SUM(IFNULL(venta_neta, 0))   AS venta_neta,
+      COUNT(*)                     AS negocios
+    FROM ${NEGOCIOS}
+    JOIN cat c ON c.EventoID = ${EVENTO_EXPR}
+    WHERE NOT es_interno_glovox
+      AND es_negocio_vigente
+    GROUP BY evento_id
+  `);
+  const map = new Map<string, { ventaNeta: number; negocios: number }>();
+  for (const r of rows) {
+    map.set(s(r.evento_id), { ventaNeta: n(r.venta_neta), negocios: n(r.negocios) });
   }
   return map;
 }

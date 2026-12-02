@@ -25,6 +25,7 @@ import MarcaEvolucionChart from "./MarcaEvolucionChart";
 import MesasVipCard from "./MesasVipCard";
 import MediosMatrixSheet from "./MediosMatrixSheet";
 import ProductoMatrixSheet from "./ProductoMatrixSheet";
+import UtilidadListado, { type UtilidadItem } from "./UtilidadListado";
 import type { MarcaClienteRow, MarcaMatrixCell } from "@/lib/queries/marca";
 import type { MarcaClienteTagRow } from "@/lib/queries/medios";
 import type {
@@ -57,6 +58,11 @@ export type OnepagerListadoTableRow = {
   // tiene negocio vigente con datos → se pinta "—" y no suma al total.
   costos: number | null;
   facturado: number | null;
+  // Ingresos NETOS según las 7 fuentes del onepager (mismo cálculo que las cards
+  // de la vista por evento) y venta neta de la Nota de Venta en Unabase (null =
+  // sin negocio vigente). Base de Utilidad / Margen y del cuadre contra Unabase.
+  ingresosNeto: number;
+  ventaUnabase: number | null;
 };
 
 type CategoriaAgg = {
@@ -72,6 +78,13 @@ type CategoriaAgg = {
   costosKnown: boolean;
   facturado: number;
   facturadoKnown: boolean;
+  ingresosNeto: number;
+  // Solo eventos con costos / con NV: así utilidad y diferencia de la categoría
+  // no comparan ingresos de eventos sin negocio contra cero.
+  ingresosConCostos: number;
+  ventaUnabase: number;
+  ingresosConUnabase: number;
+  unabaseKnown: boolean;
 };
 
 function fmtClp(value: number) {
@@ -132,6 +145,8 @@ type Metric =
   | "marcas"
   | "costos"
   | "facturado"
+  | "utilidad"
+  | "margen"
   | "asistentes";
 type SortMode = "fecha-asc" | "valor-desc";
 
@@ -143,6 +158,8 @@ const METRICS: { key: Metric; label: string }[] = [
   { key: "marcas",     label: "Marcas" },
   { key: "costos",     label: "Costos" },
   { key: "facturado",  label: "Facturado" },
+  { key: "utilidad",   label: "Utilidad" },
+  { key: "margen",     label: "Margen (%)" },
   { key: "asistentes", label: "Asistentes" },
 ];
 
@@ -162,6 +179,12 @@ function metricValue(r: OnepagerListadoTableRow, m: Metric): number {
       return r.costos ?? 0;
     case "facturado":
       return r.facturado ?? 0;
+    case "utilidad":
+      return r.costos != null ? r.ingresosNeto - r.costos : 0;
+    case "margen":
+      return r.costos != null && r.ingresosNeto !== 0
+        ? ((r.ingresosNeto - r.costos) / r.ingresosNeto) * 100
+        : 0;
     case "asistentes":
       return r.asistentes ?? 0;
   }
@@ -174,17 +197,27 @@ function isMetricCurrency(m: Metric): boolean {
     m === "ffbb" ||
     m === "marcas" ||
     m === "costos" ||
-    m === "facturado"
+    m === "facturado" ||
+    m === "utilidad"
   );
 }
 
+// Utilidad y margen necesitan costos en Unabase: los eventos sin negocio se
+// sacan del gráfico en vez de pintarse en 0 (se leerían como "margen 0%").
+function metricApplies(r: OnepagerListadoTableRow, m: Metric): boolean {
+  if (m === "utilidad" || m === "margen") return r.costos != null;
+  return true;
+}
+
 function fmtMetric(value: number, m: Metric): string {
+  if (m === "margen") return `${value.toFixed(1)}%`;
   return isMetricCurrency(m)
     ? fmtClp(value)
     : Math.round(value).toLocaleString("es-CL");
 }
 
 function fmtMetricAxis(value: number, m: Metric): string {
+  if (m === "margen") return `${Math.round(value)}%`;
   return isMetricCurrency(m) ? fmtClpShort(value) : fmtNumShort(value);
 }
 
@@ -333,6 +366,11 @@ export default function OnepagerListadoTable({
           costosKnown: false,
           facturado: 0,
           facturadoKnown: false,
+          ingresosNeto: 0,
+          ingresosConCostos: 0,
+          ventaUnabase: 0,
+          ingresosConUnabase: 0,
+          unabaseKnown: false,
         };
         map.set(key, agg);
       }
@@ -353,6 +391,13 @@ export default function OnepagerListadoTable({
         agg.facturado += r.facturado;
         agg.facturadoKnown = true;
       }
+      agg.ingresosNeto += r.ingresosNeto;
+      if (r.costos != null) agg.ingresosConCostos += r.ingresosNeto;
+      if (r.ventaUnabase != null) {
+        agg.ventaUnabase += r.ventaUnabase;
+        agg.ingresosConUnabase += r.ingresosNeto;
+        agg.unabaseKnown = true;
+      }
     }
     return Array.from(map.values()).sort(
       (a, b) =>
@@ -370,7 +415,7 @@ export default function OnepagerListadoTable({
   const chartEvents = mode === "eventos" ? filtered : rowsForAgg;
 
   const chartData = useMemo(() => {
-    const data = chartEvents.map((r) => ({
+    const data = chartEvents.filter((r) => metricApplies(r, metric)).map((r) => ({
       eventoId: r.eventoId,
       nombre: r.nombre || r.eventoId,
       fecha: r.fechaEvento,
@@ -471,6 +516,31 @@ export default function OnepagerListadoTable({
   const aggTotalEventos = aggByCategoria.reduce((a, r) => a + r.eventos, 0);
 
   const compareActive = mode === "categorias";
+
+  // Panel "Utilidad por evento": sigue el modo y los filtros del listado.
+  const utilidadItems: UtilidadItem[] =
+    mode === "eventos"
+      ? filtered.map((r) => ({
+          key: r.eventoId,
+          label: r.nombre || r.eventoId,
+          sub: `${r.eventoId} · ${fmtFecha(r.fechaEvento)}`,
+          ingresos: r.ingresosNeto,
+          unabase: r.ventaUnabase,
+          costos: r.costos,
+          onClick: () => go(r.eventoId),
+        }))
+      : aggByCategoria.map((a) => ({
+          key: a.categoria,
+          label: a.categoria,
+          sub: `${a.eventos} evento${a.eventos === 1 ? "" : "s"}`,
+          ingresos: a.ingresosNeto,
+          // Diferencia y utilidad comparan solo eventos que tienen el dato en
+          // Unabase; si no, un evento sin negocio se compararía contra cero.
+          ingresosVsUnabase: a.ingresosConUnabase,
+          ingresosVsCostos: a.ingresosConCostos,
+          unabase: a.unabaseKnown ? a.ventaUnabase : null,
+          costos: a.costosKnown ? a.costos : null,
+        }));
 
   return (
     <div className="space-y-6">
@@ -854,6 +924,11 @@ export default function OnepagerListadoTable({
           )}
         </div>
       </BrutalChartPanel>
+
+      <UtilidadListado
+        items={utilidadItems}
+        firstColLabel={mode === "eventos" ? "Evento" : "Categoría"}
+      />
 
       <BrutalChartPanel title="Comparar eventos">
         <ComparativoChart
