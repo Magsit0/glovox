@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-10T06:06:36.354627+00:00",
+  "generatedAt": "2026-11-17T01:11:19.614957+00:00",
   "sources": [
     {
       "id": "metricool",
@@ -1484,6 +1484,407 @@
           "type": "FLOAT64",
           "mode": "NULLABLE",
           "description": "Return on ad spend = valor_conversion / gasto"
+        },
+        {
+          "name": "loaded_at",
+          "type": "TIMESTAMP",
+          "mode": "NULLABLE",
+          "description": "Timestamp UTC de la carga"
+        }
+      ]
+    },
+    {
+      "key": "meta_ads.ad_performance",
+      "area": "marketing",
+      "source": "meta_ads",
+      "endpoint": "Meta Marketing API — ad insights",
+      "pipeline": "pipelines/marketing/paidmedia/ads_meta/meta_ad_performance.py",
+      "schema": "meta_ads_ad_performance",
+      "assetType": "table",
+      "status": "governed",
+      "loadPattern": "truncate-merge",
+      "frequency": "daily",
+      "owner": "@maximiliano",
+      "upstream": [
+        "meta_ads.accounts"
+      ],
+      "consumers": [
+        "glovox-data /marketing/weekly"
+      ],
+      "metrics": [
+        "Spend, impresiones y clics por anuncio (base de resultados por pieza)",
+        "Compras separadas por clic 7d y visualización 1d"
+      ],
+      "endpointLabel": "Meta API · ad insights",
+      "fields": [
+        {
+          "name": "fecha",
+          "type": "DATE",
+          "mode": "REQUIRED",
+          "description": "Día de las métricas (parte de la clave de upsert)"
+        },
+        {
+          "name": "account_id",
+          "type": "STRING",
+          "mode": "REQUIRED",
+          "description": "ID de la cuenta publicitaria Meta, act_XXXX (parte de la clave de upsert)"
+        },
+        {
+          "name": "currency",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Moneda de la cuenta (CLP, USD, etc.)"
+        },
+        {
+          "name": "campaign_id",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "ID de la campaña"
+        },
+        {
+          "name": "campaign_name",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Nombre de la campaña (de él se deriva el EventoID)"
+        },
+        {
+          "name": "campaign_objective",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Objetivo de la campaña (OUTCOME_SALES, OUTCOME_AWARENESS, etc.)"
+        },
+        {
+          "name": "adset_id",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "ID del ad set al que pertenece el anuncio"
+        },
+        {
+          "name": "adset_name",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Nombre del ad set"
+        },
+        {
+          "name": "ad_id",
+          "type": "STRING",
+          "mode": "REQUIRED",
+          "description": "ID del anuncio (parte de la clave de upsert)"
+        },
+        {
+          "name": "ad_name",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Nombre del anuncio (convención manual, no identifica la pieza de forma confiable)"
+        },
+        {
+          "name": "impresiones",
+          "type": "INT64",
+          "mode": "NULLABLE",
+          "description": "Impresiones del día"
+        },
+        {
+          "name": "alcance",
+          "type": "INT64",
+          "mode": "NULLABLE",
+          "description": "Personas únicas alcanzadas ESE día. NO es aditivo: sumar días o anuncios cuenta dos veces a la misma persona"
+        },
+        {
+          "name": "clics",
+          "type": "INT64",
+          "mode": "NULLABLE",
+          "description": "Clics totales (incluye clics en el perfil, reacciones, etc.)"
+        },
+        {
+          "name": "clics_link",
+          "type": "INT64",
+          "mode": "NULLABLE",
+          "description": "Clics al link de destino (inline_link_clicks)"
+        },
+        {
+          "name": "visitas_landing",
+          "type": "INT64",
+          "mode": "NULLABLE",
+          "description": "Visitas a la landing con el pixel cargado (landing_page_view)"
+        },
+        {
+          "name": "gasto",
+          "type": "FLOAT64",
+          "mode": "NULLABLE",
+          "description": "Gasto del día en la moneda de la cuenta"
+        },
+        {
+          "name": "ctr",
+          "type": "FLOAT64",
+          "mode": "NULLABLE",
+          "description": "Click-through rate (%) calculado por Meta"
+        },
+        {
+          "name": "cpc",
+          "type": "FLOAT64",
+          "mode": "NULLABLE",
+          "description": "Costo por clic calculado por Meta"
+        },
+        {
+          "name": "cpm",
+          "type": "FLOAT64",
+          "mode": "NULLABLE",
+          "description": "Costo por mil impresiones calculado por Meta"
+        },
+        {
+          "name": "conversiones",
+          "type": "FLOAT64",
+          "mode": "NULLABLE",
+          "description": "Compras (purchase) según la ventana de atribución configurada en cada ad set: lo mismo que muestra Ads Manager y que meta_ads.adset_performance. En la mayoría es clic 7d + vista 1d (= compras_clic_7d + compras_vista_1d); en ad sets configurados solo con clic 7d, las compras por vista no entran a este total"
+        },
+        {
+          "name": "valor_conversion",
+          "type": "FLOAT64",
+          "mode": "NULLABLE",
+          "description": "Valor de las compras con la atribución por defecto"
+        },
+        {
+          "name": "roas",
+          "type": "FLOAT64",
+          "mode": "NULLABLE",
+          "description": "valor_conversion / gasto"
+        },
+        {
+          "name": "compras_clic_7d",
+          "type": "FLOAT64",
+          "mode": "NULLABLE",
+          "description": "Compras atribuidas a un clic en el anuncio, dentro de 7 días"
+        },
+        {
+          "name": "compras_vista_1d",
+          "type": "FLOAT64",
+          "mode": "NULLABLE",
+          "description": "Compras atribuidas por visualización: vio el anuncio sin hacer clic y compró dentro de 1 día. Meta la reporta aunque el ad set no cuente vistas en su atribución"
+        },
+        {
+          "name": "valor_compras_clic_7d",
+          "type": "FLOAT64",
+          "mode": "NULLABLE",
+          "description": "Valor de compras_clic_7d"
+        },
+        {
+          "name": "valor_compras_vista_1d",
+          "type": "FLOAT64",
+          "mode": "NULLABLE",
+          "description": "Valor de compras_vista_1d"
+        },
+        {
+          "name": "loaded_at",
+          "type": "TIMESTAMP",
+          "mode": "NULLABLE",
+          "description": "Timestamp UTC de la carga"
+        }
+      ]
+    },
+    {
+      "key": "meta_ads.ad_creatives",
+      "area": "marketing",
+      "source": "meta_ads",
+      "endpoint": "Meta Marketing API — ad creative",
+      "pipeline": "pipelines/marketing/paidmedia/ads_meta/meta_ad_creatives.py",
+      "schema": "meta_ads_ad_creatives",
+      "assetType": "table",
+      "status": "governed",
+      "loadPattern": "truncate-merge",
+      "frequency": "manual",
+      "owner": "@maximiliano",
+      "upstream": [
+        "meta_ads.ad_performance"
+      ],
+      "consumers": [
+        "glovox-data /marketing/weekly"
+      ],
+      "metrics": [
+        "Pieza (imagen o video) de cada anuncio, con miniatura"
+      ],
+      "endpointLabel": "Meta API · ad creative",
+      "fields": [
+        {
+          "name": "ad_id",
+          "type": "STRING",
+          "mode": "REQUIRED",
+          "description": "ID del anuncio (clave de upsert). Une con meta_ads.ad_performance"
+        },
+        {
+          "name": "account_id",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Cuenta Meta (act_XXXX)"
+        },
+        {
+          "name": "ad_name",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Nombre del anuncio al momento de la carga"
+        },
+        {
+          "name": "creative_id",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "ID del creativo que usa el anuncio"
+        },
+        {
+          "name": "pieza_id",
+          "type": "STRING",
+          "mode": "REQUIRED",
+          "description": "Pieza = gráfica o video. 'video:<video_id>', 'imagen:<image_hash>', 'post:<instagram_media_id>' (post impulsado) o 'creativo:<creative_id>'. En dinámicos es el formato principal (el primero del set). Varios anuncios con la misma pieza comparten este valor"
+        },
+        {
+          "name": "pieza_tipo",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Video, Imagen, Publicación (post de Instagram impulsado) u Otro"
+        },
+        {
+          "name": "es_dinamico",
+          "type": "BOOL",
+          "mode": "NULLABLE",
+          "description": "TRUE si el creativo es dinámico (Advantage+): un set de formatos, típicamente feed + story"
+        },
+        {
+          "name": "n_formatos",
+          "type": "INT64",
+          "mode": "NULLABLE",
+          "description": "Cantidad de imágenes o videos del set dinámico (1 si no es dinámico)"
+        },
+        {
+          "name": "video_id",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Video principal, si la pieza es video"
+        },
+        {
+          "name": "image_hash",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Imagen principal, si la pieza es imagen"
+        },
+        {
+          "name": "instagram_media_id",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Media de Instagram asociada al anuncio"
+        },
+        {
+          "name": "permalink",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Link estable al post de Instagram del anuncio"
+        },
+        {
+          "name": "titulo",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Título del creativo"
+        },
+        {
+          "name": "texto",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Copy del creativo (primeros 1000 caracteres)"
+        },
+        {
+          "name": "miniatura_b64",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Miniatura JPEG de máx. 96 px en base64 (sin prefijo data:). Se guarda la imagen porque las URLs de Meta caducan"
+        },
+        {
+          "name": "loaded_at",
+          "type": "TIMESTAMP",
+          "mode": "NULLABLE",
+          "description": "Timestamp UTC de la carga"
+        }
+      ]
+    },
+    {
+      "key": "meta_ads.pieza_alcance",
+      "area": "marketing",
+      "source": "meta_ads",
+      "endpoint": "Meta Marketing API — insights filtrados por ad.id",
+      "pipeline": "pipelines/marketing/paidmedia/ads_meta/meta_pieza_alcance.py",
+      "schema": "meta_ads_pieza_alcance",
+      "assetType": "table",
+      "status": "governed",
+      "loadPattern": "truncate-merge",
+      "frequency": "manual",
+      "owner": "@maximiliano",
+      "upstream": [
+        "meta_ads.ad_performance",
+        "meta_ads.ad_creatives"
+      ],
+      "consumers": [
+        "glovox-data /marketing/weekly"
+      ],
+      "metrics": [
+        "Alcance sin duplicar por pieza y evento"
+      ],
+      "endpointLabel": "Meta API · insights por ad.id",
+      "fields": [
+        {
+          "name": "evento_id",
+          "type": "STRING",
+          "mode": "REQUIRED",
+          "description": "EventoID (regex sobre campaign_name, con respaldo en los primeros 6 caracteres, igual que el dashboard). Clave de upsert"
+        },
+        {
+          "name": "pieza_id",
+          "type": "STRING",
+          "mode": "REQUIRED",
+          "description": "Pieza de meta_ads.ad_creatives. Clave de upsert"
+        },
+        {
+          "name": "campaign_objective",
+          "type": "STRING",
+          "mode": "REQUIRED",
+          "description": "Objetivo de la campaña (enum de Meta). Una pieza usada en Venta y en Cobertura tiene una fila por objetivo. Parte de la clave de upsert"
+        },
+        {
+          "name": "account_id",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Cuenta Meta. Parte de la clave de upsert: Meta mide el alcance dentro de una cuenta, así que una pieza subida a dos cuentas tiene una fila por cuenta"
+        },
+        {
+          "name": "desde",
+          "type": "DATE",
+          "mode": "NULLABLE",
+          "description": "Primer día con actividad de la pieza en el evento"
+        },
+        {
+          "name": "hasta",
+          "type": "DATE",
+          "mode": "NULLABLE",
+          "description": "Último día con actividad de la pieza en el evento"
+        },
+        {
+          "name": "n_anuncios",
+          "type": "INT64",
+          "mode": "NULLABLE",
+          "description": "Anuncios que usan la pieza en ese evento y objetivo"
+        },
+        {
+          "name": "alcance",
+          "type": "INT64",
+          "mode": "NULLABLE",
+          "description": "Personas únicas alcanzadas por TODOS esos anuncios juntos entre desde y hasta, sin duplicar. Lo calcula Meta; no es la suma del alcance por anuncio"
+        },
+        {
+          "name": "impresiones",
+          "type": "INT64",
+          "mode": "NULLABLE",
+          "description": "Impresiones del mismo grupo y período"
+        },
+        {
+          "name": "frecuencia",
+          "type": "FLOAT64",
+          "mode": "NULLABLE",
+          "description": "impresiones / alcance"
         },
         {
           "name": "loaded_at",
@@ -3827,7 +4228,7 @@
         "marts.finanzas_gastos"
       ],
       "consumers": [],
-      "notes": "Detalle del resumen diario de OCs (10-oct-2026): 1 fila por pendiente en cada envío — OC sin factura (clave = gasto_id) o ítem del presupuesto sin OC (clave = llave_item). Contra el snapshot anterior se calcula qué cambió (OCs que recibieron factura, ítems que pasaron a tener OC, OCs nuevas sin factura, nuevas pagadas sin factura). Mismo check_ts que finanzas.alerta_oc_log.",
+      "notes": "Detalle del resumen diario de OCs (10-oct-2026): 1 fila por pendiente en cada envío — OC sin factura (clave = gasto_id) o ítem del presupuesto sin OC (clave = llave_item). Contra el último envío aceptado al mismo destino se calcula qué cambió (OCs que recibieron factura, ítems que pasaron a tener OC, OCs que se pagaron sin factura, OCs nuevas sin factura, ítems nuevos sin OC y pendientes que salieron sin resolverse). Mismo check_ts que finanzas.alerta_oc_log.",
       "metrics": [],
       "endpointLabel": "Derivada — resumen pipelines/finanzas/unabase/alerta_oc.py",
       "fields": [
@@ -3890,6 +4291,184 @@
           "type": "TIMESTAMP",
           "mode": "NULLABLE",
           "description": "Timestamp UTC de la carga (= check_ts)."
+        }
+      ]
+    },
+    {
+      "key": "finanzas.alerta_oc_panel",
+      "area": "finanzas",
+      "source": "unabase",
+      "endpoint": "Derivada — panel pipelines/finanzas/unabase/alerta_oc.py (run_panel)",
+      "pipeline": "pipelines/finanzas/unabase/alerta_oc.py",
+      "schema": "finanzas_alerta_oc_panel",
+      "assetType": "table",
+      "status": "governed",
+      "loadPattern": "full_replace",
+      "frequency": "daily",
+      "owner": "@maximiliano",
+      "upstream": [
+        "marts.finanzas_negocios",
+        "marts.finanzas_presupuesto_items",
+        "marts.finanzas_gastos"
+      ],
+      "consumers": [
+        "slack-data-agent (panel Estado de OCs: ventana y pestaña Inicio)"
+      ],
+      "notes": "Estado ACTUAL del panel «Estado de OCs» por evento propio (10-oct-2026): 1 fila por negocio vigente con compras abiertas u OCs sin factura (≤100, tope de opciones de Slack), con la etiqueta del selector y un JSON con documentos por estado/tipo, validados, justificados, OCs generadas vs presupuesto y el detalle de OCs sin factura e ítems sin OC. Se reemplaza (WRITE_TRUNCATE) en cada ingesta, también fines de semana: el bot la lee con caché de 5 min para abrir el panel en <1 s sin consultar las marts.",
+      "metrics": [],
+      "endpointLabel": "Derivada — panel pipelines/finanzas/unabase/alerta_oc.py (run_panel)",
+      "fields": [
+        {
+          "name": "negocio_id",
+          "type": "INT64",
+          "mode": "REQUIRED",
+          "description": "Negocio de producción propia vigente con compras abiertas o con OCs sin factura."
+        },
+        {
+          "name": "orden",
+          "type": "INT64",
+          "mode": "NULLABLE",
+          "description": "Posición en los selectores de Slack (más nuevos primero, por fecha de asignación)."
+        },
+        {
+          "name": "opcion",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Etiqueta del evento en los selectores de Slack (≤ 75 caracteres), ej. 'GLO206 · PIKNIC ELECTRONIK #1 …'."
+        },
+        {
+          "name": "grupo",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Grupo del selector de Slack: 'Eventos' (referencia con código GLO/GLP/527) u 'Otros negocios' (ventas POS, fees, cuentas del área)."
+        },
+        {
+          "name": "referencia",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Referencia del negocio en Unabase."
+        },
+        {
+          "name": "panel",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "JSON con todo lo que muestra el panel: documentos por estado y tipo, validados, justificados, OCs generadas vs presupuesto, OCs sin factura (detalle) e ítems sin OC (detalle). Lo arma alerta_oc._paneles."
+        },
+        {
+          "name": "grafico_estado_png",
+          "type": "BYTES",
+          "mode": "NULLABLE",
+          "description": "PNG del gráfico «Documentos por categoría y estado» (categoría en el eje Y; emitidas, pagadas, cerradas y anuladas apiladas). Cada documento cuenta en su categoría principal (la de mayor monto). Lo sirve slack-data-agent por link firmado."
+        },
+        {
+          "name": "actualizado_ts",
+          "type": "TIMESTAMP",
+          "mode": "REQUIRED",
+          "description": "Timestamp UTC del cálculo (la tabla se reemplaza en cada ingesta: guarda solo el estado actual)."
+        }
+      ]
+    },
+    {
+      "key": "finanzas.alerta_oc_documentos",
+      "area": "finanzas",
+      "source": "unabase",
+      "endpoint": "Derivada — pipelines/finanzas/unabase/alerta_oc.py (run_documentos, corre dentro de run_panel)",
+      "pipeline": "pipelines/finanzas/unabase/alerta_oc.py",
+      "schema": "finanzas_alerta_oc_documentos",
+      "assetType": "table",
+      "status": "governed",
+      "loadPattern": "full_replace",
+      "frequency": "daily",
+      "owner": "@maximiliano",
+      "upstream": [
+        "marts.finanzas_negocios",
+        "marts.finanzas_gastos",
+        "glovox.categoriaEvento"
+      ],
+      "consumers": [
+        "slack-data-agent (sección Proveedores de la pestaña Inicio)"
+      ],
+      "notes": "Histórico por documento de gasto de eventos propios (19-oct-2026): 1 fila por OC o rendición no anulada de TODOS los negocios vigentes de producción propia (~29.000, desde 16-17), con proveedor efectivo, estado, justificada, fecha, monto neto, categoría principal y temporada jul→jun. Temporada: eventos → la del catálogo (o la fecha del negocio); otros negocios (bolsas anuales tipo «Gastos Oficina 2025») → la del documento. Se reemplaza (WRITE_TRUNCATE) en cada ingesta; el bot la carga en memoria (caché 30 min, recarga en segundo plano) y arma el resumen por temporada y el detalle de las dos últimas.",
+      "metrics": [],
+      "endpointLabel": "Derivada — pipelines/finanzas/unabase/alerta_oc.py (run_documentos, corre dentro de run_panel)",
+      "fields": [
+        {
+          "name": "negocio_id",
+          "type": "INT64",
+          "mode": "REQUIRED",
+          "description": "Negocio vigente de producción propia (todo el histórico, no solo los en curso)."
+        },
+        {
+          "name": "gasto_id",
+          "type": "INT64",
+          "mode": "REQUIRED",
+          "description": "Documento de gasto en Unabase (OC o rendición). Una fila por documento × negocio."
+        },
+        {
+          "name": "negocio",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Etiqueta corta del negocio, igual que en los selectores del panel, ej. 'GLO206 · Piknic Electronik #1 · Partiboi69'."
+        },
+        {
+          "name": "temporada",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Temporada jul→jun ('25-26'). Eventos (GLO/GLP/527): la del evento en glovox.categoriaEvento; si no está, la de la fecha de realización (o asignación) del negocio. Otros negocios (bolsas anuales como 'Gastos Oficina 2025'): la de la fecha del documento."
+        },
+        {
+          "name": "tipo",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "'OC' u 'FXR' (rendición). Comparten la numeración de folios."
+        },
+        {
+          "name": "folio",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Número del documento en Unabase (6 dígitos)."
+        },
+        {
+          "name": "proveedor",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Proveedor efectivo (marts.finanzas_gastos.proveedor_efectivo, con la reatribución de proveedor real)."
+        },
+        {
+          "name": "estado",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Estado del documento en Unabase: EMITIDA, PAGADA o CERRADA (los anulados no se incluyen)."
+        },
+        {
+          "name": "justificada",
+          "type": "BOOL",
+          "mode": "NULLABLE",
+          "description": "TRUE si tiene documento de respaldo (factura o boleta). Una OC no justificada es una OC sin factura."
+        },
+        {
+          "name": "fecha",
+          "type": "DATE",
+          "mode": "NULLABLE",
+          "description": "Fecha del documento (la más temprana de sus líneas)."
+        },
+        {
+          "name": "monto",
+          "type": "FLOAT64",
+          "mode": "NULLABLE",
+          "description": "Monto neto (sin IVA): suma de gasto_neto de sus líneas incluidas en totales."
+        },
+        {
+          "name": "categoria",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Categoría oficial principal: la de la línea de mayor monto."
+        },
+        {
+          "name": "actualizado_ts",
+          "type": "TIMESTAMP",
+          "mode": "REQUIRED",
+          "description": "Timestamp UTC del cálculo (la tabla se reemplaza en cada ingesta)."
         }
       ]
     },
@@ -4004,6 +4583,12 @@
           "type": "STRING",
           "mode": "NULLABLE",
           "description": "order.coupon.code (NULL si no hay cupón)"
+        },
+        {
+          "name": "CuponNombre",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "order.coupon.name — etiqueta de Fever ('Cortesía - <evento>', 'Invitations - 100 % Discount'). Solo para auditar ventaNoventa."
         },
         {
           "name": "utm_campaign",
@@ -4165,7 +4750,13 @@
           "name": "EsCortesia",
           "type": "BOOL",
           "mode": "NULLABLE",
-          "description": "order_item.is_invite"
+          "description": "order_item.is_invite. OJO: solo marca invitaciones; los links de cortesía de afiliado vienen FALSE. Para clasificar usar ventaNoventa."
+        },
+        {
+          "name": "ventaNoventa",
+          "type": "STRING",
+          "mode": "NULLABLE",
+          "description": "Clase del ticket: 'CORTESIA' si order.payment_method = 'Free' o unitary_price <= 0,01; si no, 'VENTA'. Es la fuente de verdad que glovox.tickets pasa tal cual (ver _clase_venta en el pipeline)."
         },
         {
           "name": "AsistenteIndex",
@@ -4790,7 +5381,8 @@
         "finanzas.unabase_item_map",
         "marts.finanzas_presupuesto_items",
         "finanzas.unabase_gasto_dtc",
-        "finanzas.gasto_proveedor_real"
+        "finanzas.gasto_proveedor_real",
+        "glovox.categoriaEvento"
       ],
       "consumers": [
         "/proveedor",
@@ -4802,7 +5394,7 @@
         "finanzas.reconciliacion_gasto_log",
         "glovox-produccion"
       ],
-      "notes": "LA fuente canónica del GASTO a nivel línea. gasto_neto = item_costo_empresa (reconcilia exacto con costo_real del maestro); item_costo_real NO se expone (corrupto en 2.436 docs por bug de la API, error '# 53'). Modelo neto/impuesto/bruto: gasto_iva (aditivo), gasto_retencion_honorarios (contenida en el neto), gasto_bruto = neto + IVA. ESTANDARIZACIÓN A ÍTEM (18-ago): tripleta oficial categoria_oficial/subcategoria_oficial/item_oficial resuelta en cascada — herencia desde la línea de presupuesto (join negocio+llave_item contra marts.finanzas_presupuesto_items; el gasto copia el texto del presupuesto en el 99,4% del monto), seed unabase_item_map sobre el texto propio, y fallback al seed unabase_categoria_map. categoria_oficial/bucket_presupuesto MEJORADOS EN EL SITIO (bucket derivado de la categoría resuelta); columnas nuevas item_mapeo y flag_item_sin_mapear; categoria_mapeo suma valores herencia_presupuesto/par/item. No elimina filas: universo por predicados (incluir_en_totales, es_produccion_propia...). nro_doc/nro_doc_folios (Nº DOC, ej '27861') vía LEFT JOIN a finanzas.unabase_gasto_dtc — NULL si el gasto aún no tiene documento. proveedor_real/proveedor_efectivo/flag_proveedor_reatribuido (17-jul): re-atribución de docs Riesco al proveedor real vía seed gasto_proveedor_real (solo gastos con rut Riesco, guard por negocio; doc-uniforme seguro o match por monto). proveedor declarado queda intacto — consumidores migran opt-in (/proveedor migrado). REGLA DE CONSUMO (20-jul): los negocios internos area 'GLOVOX' (es_interno_glovox: sueldos y gasto administrativo) SOLO se muestran en /interno; todo otro consumidor DEBE filtrar NOT es_interno_glovox.",
+      "notes": "LA fuente canónica del GASTO a nivel línea. gasto_neto = item_costo_empresa (reconcilia exacto con costo_real del maestro); item_costo_real NO se expone (corrupto en 2.436 docs por bug de la API, error '# 53'). Modelo neto/impuesto/bruto: gasto_iva (aditivo), gasto_retencion_honorarios (contenida en el neto), gasto_bruto = neto + IVA. ESTANDARIZACIÓN A ÍTEM (18-ago): tripleta oficial categoria_oficial/subcategoria_oficial/item_oficial resuelta en cascada — herencia desde la línea de presupuesto (join negocio+llave_item contra marts.finanzas_presupuesto_items; el gasto copia el texto del presupuesto en el 99,4% del monto), seed unabase_item_map sobre el texto propio, y fallback al seed unabase_categoria_map. categoria_oficial/bucket_presupuesto MEJORADOS EN EL SITIO (bucket derivado de la categoría resuelta); columnas nuevas item_mapeo y flag_item_sin_mapear; categoria_mapeo suma valores herencia_presupuesto/par/item. No elimina filas: universo por predicados (incluir_en_totales, es_produccion_propia...). nro_doc/nro_doc_folios (Nº DOC, ej '27861') vía LEFT JOIN a finanzas.unabase_gasto_dtc — NULL si el gasto aún no tiene documento. proveedor_real/proveedor_efectivo/flag_proveedor_reatribuido (17-jul): re-atribución de docs Riesco al proveedor real vía seed gasto_proveedor_real (solo gastos con rut Riesco, guard por negocio; doc-uniforme seguro o match por monto). proveedor declarado queda intacto — consumidores migran opt-in (/proveedor migrado). REGLA DE CONSUMO (20-jul): los negocios internos area 'GLOVOX' (es_interno_glovox: sueldos y gasto administrativo) SOLO se muestran en /interno; todo otro consumidor DEBE filtrar NOT es_interno_glovox. CAMBIO 16-nov-2026 (paso 6 del bot): evento_id ya no sale de la lista fija GLO/GLP/527; el negocio se enlaza al evento cuyo EventoID de glovox.categoriaEvento es el comienzo de su referencia (cualquier ticketera; gana el más largo). Ganaron enlace PPR025 y 660905; «GLO SUNDECK MATHAME» dejó de tener el código basura «GLO SU». Además columnas del estante Proveedores al final (patrón del paso 5): id_hoja, evento_nombre, temporada, fecha_evento, es_cancelado, es_pase, estado_estante = en_estante|sin_evento|fuera_estante, motivo_fuera (interno_glovox, excluido_de_totales, no_es_evento_propio, codigo_repetido_en_maestro, peru, temporada_fuera, sin_fecha). Filtrar estado_estante='en_estante' para el estante; la suma de los tres estados == total de la vista.",
       "metrics": [
         "Gasto canónico por línea: gasto_neto / gasto_iva / gasto_bruto",
         "Retención de boletas de honorarios por línea",
@@ -4827,13 +5419,14 @@
       "upstream": [
         "finanzas.unabase_ventas_por_negocio",
         "finanzas.unabase_negocios",
-        "finanzas.unabase_documentos_venta_desagrupado"
+        "finanzas.unabase_documentos_venta_desagrupado",
+        "glovox.categoriaEvento"
       ],
       "consumers": [
         "/cierre-negocio",
         "slack-data-agent"
       ],
-      "notes": "LA fuente canónica de la VENTA documentada (grano negocio × documento, montos ATRIBUIBLES que resuelven facturas multi-negocio). venta_neta (sin IVA) / venta_iva / venta_bruta (con IVA). Predicado incluir_en_venta = NOT anulado AND NOT nota crédito/débito. flag_atribucion_stopgap: hoy 100% de los docs (endpoint sin líneas desde jun-2026, atribución degradada al negocio primario) — se apaga solo cuando Unabase reexponga items. REGLA DE CONSUMO (20-jul): los negocios internos area 'GLOVOX' (es_interno_glovox) SOLO se muestran en /interno; todo otro consumidor DEBE filtrar NOT es_interno_glovox.",
+      "notes": "LA fuente canónica de la VENTA documentada (grano negocio × documento, montos ATRIBUIBLES que resuelven facturas multi-negocio). venta_neta (sin IVA) / venta_iva / venta_bruta (con IVA). Predicado incluir_en_venta = NOT anulado AND NOT nota crédito/débito. flag_atribucion_stopgap: hoy 100% de los docs (endpoint sin líneas desde jun-2026, atribución degradada al negocio primario) — se apaga solo cuando Unabase reexponga items. REGLA DE CONSUMO (20-jul): los negocios internos area 'GLOVOX' (es_interno_glovox) SOLO se muestran en /interno; todo otro consumidor DEBE filtrar NOT es_interno_glovox. CAMBIO 16-nov-2026 (paso 6 del bot): evento_id ya no sale de la lista fija GLO/GLP/527; el negocio se enlaza al evento cuyo EventoID de glovox.categoriaEvento es el comienzo de su referencia (cualquier ticketera; gana el más largo). Ganaron enlace PPR025 y 660905; «GLO SUNDECK MATHAME» dejó de tener el código basura «GLO SU». CAMBIO 16-nov-2026 (paso 7 del bot, estante Finanzas del negocio): columna grupo_ingreso = Ticketeras (PuntoTicket, Kzemos = Fever, Ticketmaster, Ticketplus) | Cobro en el evento (MercadoPago, Redelcom, On Fire, Glovox SpA) | Marcas y otros, según el cliente del documento. Una ticketera o medio de cobro nuevo se agrega en el CASE de la vista.",
       "metrics": [
         "Venta documentada atribuible: venta_neta / venta_iva / venta_bruta",
         "Docs anulados / notas de crédito excluibles (incluir_en_venta)"
@@ -4857,7 +5450,8 @@
         "finanzas.unabase_negocios",
         "marts.finanzas_gastos",
         "marts.finanzas_ventas",
-        "marts.finanzas_negocio_items_arbol"
+        "marts.finanzas_negocio_items_arbol",
+        "glovox.categoriaEvento"
       ],
       "consumers": [
         "/cierre-trimestral",
@@ -4868,7 +5462,7 @@
         "slack-data-agent",
         "finanzas.reconciliacion_venta_log"
       ],
-      "notes": "LA tabla ejecutiva por negocio: etapas del ciclo con nombres legibles (venta_contratada/neta/bruta/facturada/cobrada; gasto_presupuestado/real/justificado/pagado), agregados del detalle (sufijo _documentado/a, par neto/bruto para el switch de dashboards), presupuesto nivel hoja (sufijo _items) y flags de reconciliación BQ-vs-API. venta_bruta = total_nv (= total_neto × 1,19 verificado). ⚠ venta_contratada (total_venta) tiene semántica irregular en el origen: solo referencia. REGLA DE CONSUMO (20-jul): los negocios internos area 'GLOVOX' (es_interno_glovox: sueldos y gasto administrativo) SOLO se muestran en /interno; todo otro consumidor DEBE filtrar NOT es_interno_glovox.",
+      "notes": "LA tabla ejecutiva por negocio: etapas del ciclo con nombres legibles (venta_contratada/neta/bruta/facturada/cobrada; gasto_presupuestado/real/justificado/pagado), agregados del detalle (sufijo _documentado/a, par neto/bruto para el switch de dashboards), presupuesto nivel hoja (sufijo _items) y flags de reconciliación BQ-vs-API. venta_bruta = total_nv (= total_neto × 1,19 verificado). ⚠ venta_contratada (total_venta) tiene semántica irregular en el origen: solo referencia. REGLA DE CONSUMO (20-jul): los negocios internos area 'GLOVOX' (es_interno_glovox: sueldos y gasto administrativo) SOLO se muestran en /interno; todo otro consumidor DEBE filtrar NOT es_interno_glovox. CAMBIO 16-nov-2026 (paso 6 del bot): evento_id ya no sale de la lista fija GLO/GLP/527; el negocio se enlaza al evento cuyo EventoID de glovox.categoriaEvento es el comienzo de su referencia (cualquier ticketera; gana el más largo). Ganaron enlace PPR025 y 660905; «GLO SUNDECK MATHAME» dejó de tener el código basura «GLO SU». CAMBIO 16-nov-2026 (paso 7 del bot, estante Finanzas del negocio): columnas al final ingreso_facturado (= venta_neta_documentada; neto, se llama «ingreso facturado», nunca «venta»: incluye la liquidación de tickets y no se suma con marts.ventas_diarias_evento), ingreso_ticketeras/ingreso_cobro_evento/ingreso_marcas_otros (suman ingreso_facturado), utilidad_documentada (= ingreso_facturado − gasto_neto_documentado; NO usar utilidad_real ni utilidad_final), par imputado ingreso_imputado/gasto_imputado/utilidad_imputada (venta_neta y presupuesto de gasto por líneas), cifra_parcial (evento futuro o venta por facturar) y cobertura con las mismas reglas de marts.finanzas_gastos: id_hoja, evento_nombre, temporada, fecha_evento, es_cancelado, es_pase, estado_estante, motivo_fuera. No existe cierre auditado: entregar siempre el par imputado/documentado. Estante sensible: no exponer al perfil Producción.",
       "metrics": [
         "Ciclo de venta por negocio: contratada → neta → facturada → cobrada",
         "Ciclo de gasto: presupuestado → real → justificado → pagado",
@@ -4893,14 +5487,15 @@
         "marts.finanzas_negocio_items_arbol",
         "finanzas.unabase_negocios",
         "finanzas.unabase_item_map",
-        "finanzas.unabase_categoria_map"
+        "finanzas.unabase_categoria_map",
+        "glovox.categoriaEvento"
       ],
       "consumers": [
         "/cierre-negocio",
         "/unabase/cierre-mensual",
         "marts.finanzas_gastos"
       ],
-      "notes": "Líneas HOJA del presupuesto, planas y listas para sumar (SUM ingenuo = correcto; los nodos TITULO/subcategoría duplican 2-3x). Resuelve el nombre de la subcategoría padre (self-join que cierreNegocio.ts y cierreMensual.ts re-implementaban). ESTANDARIZACIÓN A ÍTEM (18-ago): resuelve la tripleta oficial del catálogo por línea (categoria_oficial/subcategoria_oficial/item_oficial + item_mapeo + flag_item_sin_mapear) vía el seed unabase_item_map con fallback a unabase_categoria_map; marts.finanzas_gastos la HEREDA vía (negocio_id, llave_item) — el negocio manda. ⚠ gasto_real_item = imputación de Unabase por línea de presupuesto, NO reconcilia con el gasto documentado: para totales usar marts.finanzas_gastos.gasto_neto. Montos netos (sin IVA). REGLA DE CONSUMO (20-jul): los negocios internos area 'GLOVOX' (es_interno_glovox) SOLO se muestran en /interno; todo otro consumidor DEBE filtrar NOT es_interno_glovox.",
+      "notes": "Líneas HOJA del presupuesto, planas y listas para sumar (SUM ingenuo = correcto; los nodos TITULO/subcategoría duplican 2-3x). Resuelve el nombre de la subcategoría padre (self-join que cierreNegocio.ts y cierreMensual.ts re-implementaban). ESTANDARIZACIÓN A ÍTEM (18-ago): resuelve la tripleta oficial del catálogo por línea (categoria_oficial/subcategoria_oficial/item_oficial + item_mapeo + flag_item_sin_mapear) vía el seed unabase_item_map con fallback a unabase_categoria_map; marts.finanzas_gastos la HEREDA vía (negocio_id, llave_item) — el negocio manda. ⚠ gasto_real_item = imputación de Unabase por línea de presupuesto, NO reconcilia con el gasto documentado: para totales usar marts.finanzas_gastos.gasto_neto. Montos netos (sin IVA). REGLA DE CONSUMO (20-jul): los negocios internos area 'GLOVOX' (es_interno_glovox) SOLO se muestran en /interno; todo otro consumidor DEBE filtrar NOT es_interno_glovox. CAMBIO 16-nov-2026 (paso 6 del bot): evento_id ya no sale de la lista fija GLO/GLP/527; el negocio se enlaza al evento cuyo EventoID de glovox.categoriaEvento es el comienzo de su referencia (cualquier ticketera; gana el más largo). Ganaron enlace PPR025 y 660905; «GLO SUNDECK MATHAME» dejó de tener el código basura «GLO SU».",
       "metrics": [
         "Presupuesto vs ejecución línea a línea (venta_presupuestada, gasto_presupuestado, gasto_real_item)"
       ],
@@ -4966,12 +5561,13 @@
       "frequency": "realtime",
       "owner": "@maximiliano",
       "upstream": [
-        "glovox.tickets"
+        "glovox.tickets",
+        "glovox.categoriaEvento"
       ],
       "consumers": [
         "glovox-produccion"
       ],
-      "notes": "Venta pagada por EventoID × día de compra (tickets = COUNT(*), personas = SUM(PersonasPorTicket)), SIN columnas personales: es lo que lee glovox-produccion para no tocar glovox.tickets (email, RUT, teléfono). Pagado = MedioPago <> 'Otro' (NULL cuenta como venta) y EsDevuelto no TRUE: ESPEJO de la clase VENTA del CASE de glovox-data (lib/queries/curvas.ts / marketing.ts); si ese CASE cambia, cambia acá. Día = DATE(FechaOrden), que ya viene en hora local (misma convención que glovox-data). Uso en glovox-produccion (29-sep): la primera venta real = primer día con >=10 tickets pagados, que cierra la fecha clave «Salida a la venta» en la portada. source=legacy porque su upstream (glovox.tickets) es la scheduled query legacy.",
+      "notes": "FUENTE ÚNICA DE «VENTA DE TICKETS» (paso 4 de la hoja de ruta del bot de datos, 11-nov-2026): además de tickets y personas trae precio_lista, descuento, venta (= precio − descuento, IVA incluido, sin cargo por servicio: la cifra por defecto, calza con la liquidación principal de PuntoTicket en Unabase), cargo_servicio, total_pagado y, aparte, tickets_devueltos / venta_devuelta / cargo_devuelto (fechados el día de la COMPRA; por eso hay filas con tickets = 0). Moneda local (Perú en soles). Reparto de pases de temporada (11-nov-2026): id_hoja, es_pase y venta_con_pases = venta propia + venta_del_pase / PaseFechas para cada evento listado en PaseEventos (ID de hoja) de glovox.categoriaEvento; lo no listado se queda en el pase. SUM(venta) = SUM(venta_con_pases): nunca se suman entre sí. Las filas de reparto llevan tickets = 0. Venta pagada por EventoID × día de compra (tickets = filas pagadas no devueltas, personas = SUM(PersonasPorTicket)), SIN columnas personales: es lo que lee glovox-produccion para no tocar glovox.tickets (email, RUT, teléfono). Pagado = MedioPago <> 'Otro' (NULL cuenta como venta) y EsDevuelto no TRUE: ESPEJO de la clase VENTA del CASE de glovox-data (lib/queries/curvas.ts / marketing.ts); si ese CASE cambia, cambia acá. Día = DATE(FechaOrden), que ya viene en hora local (misma convención que glovox-data). Uso en glovox-produccion (29-sep): la primera venta real = primer día con >=10 tickets pagados, que cierra la fecha clave «Salida a la venta» en la portada. source=legacy porque su upstream (glovox.tickets) es la scheduled query legacy.",
       "metrics": [],
       "endpointLabel": "Vista BQ",
       "fields": []
@@ -5014,14 +5610,15 @@
       "owner": "@maximiliano",
       "upstream": [
         "paidMedia.ads_performance",
-        "referencia.tipo_cambio"
+        "referencia.tipo_cambio",
+        "glovox.categoriaEvento"
       ],
       "consumers": [
         "/inversion-medios",
         "/paid-media",
         "/marketing/weekly"
       ],
-      "notes": "Performance consolidada de ads (paidMedia.ads_performance) + montos en USD por FECHA vía referencia.tipo_cambio. Define la conversión gasto→USD UNA vez (gasto_usd, cpc_usd, cpm_usd, valor_conversion_usd + fx_units_per_usd/fx_imputado) en vez de repetir `gasto / fx` en marketing.ts. Join denso por (currency, fecha): siempre pega para CLP/BRL/USD; una moneda no cubierta (ej. PEN) sale *_usd = NULL (gap visible) en vez del COALESCE(fx,1) que contaba moneda extranjera como USD. source=legacy porque la base ads_performance sigue siendo la scheduled query legacy; cuando se jubile, esta vista es candidata a reemplazo consolidado+USD gobernado. PRIMER consumidor (14-jul): /inversion-medios — control presupuesto vs gasto real de ads por evento×día (usa EventoID + gasto_usd + fx_imputado; el plan diario vive en Neon: inversion_medios_diario, escrito solo por ese panel; el techo por evento es categoriaEvento.budgetPm, read-only en el panel, se edita en /admin/eventos). /paid-media (paidMedia.ts) y /marketing/weekly (marketing.ts) ya leen gasto_usd de acá; en /marketing/weekly también la sección Atribución de compras (CPA por lente y por conjunto de Meta, con objective y adset_id).",
+      "notes": "Performance consolidada de ads (paidMedia.ads_performance) + montos en USD por FECHA vía referencia.tipo_cambio. Define la conversión gasto→USD UNA vez (gasto_usd, cpc_usd, cpm_usd, valor_conversion_usd + fx_units_per_usd/fx_imputado) en vez de repetir `gasto / fx` en marketing.ts. Join denso por (currency, fecha): siempre pega para CLP/BRL/USD; una moneda no cubierta (ej. PEN) sale *_usd = NULL (gap visible) en vez del COALESCE(fx,1) que contaba moneda extranjera como USD. source=legacy porque la base ads_performance sigue siendo la scheduled query legacy; cuando se jubile, esta vista es candidata a reemplazo consolidado+USD gobernado. PRIMER consumidor (14-jul): /inversion-medios — control presupuesto vs gasto real de ads por evento×día (usa EventoID + gasto_usd + fx_imputado; el plan diario vive en Neon: inversion_medios_diario, escrito solo por ese panel; el techo por evento es categoriaEvento.budgetPm, read-only en el panel, se edita en /admin/eventos). /paid-media (paidMedia.ts) y /marketing/weekly (marketing.ts) ya leen gasto_usd de acá; en /marketing/weekly también la sección Atribución de compras (CPA por lente y por conjunto de Meta, con objective y adset_id). CAMBIO 11-nov-2026 (paso 5, estante Marketing del bot): 9 columnas nuevas al final desde glovox.categoriaEvento (id_hoja, evento_nombre, temporada, fecha_evento, es_cancelado, es_pase, estado_estante = en_estante|sin_evento|fuera_estante, motivo_fuera, tipo_campana = Venta|Cobertura|Trafico/leads|Otro). Reglas: Perú fuera; cancelados dentro de su evento; pases por su id_hoja sin fecha; sin EventoID = sin_evento (ninguna campaña se asigna a mano por ahora). Upstream suma glovox.categoriaEvento. Filtrar estado_estante='en_estante' para el estante; la suma de los tres estados == total plataformas.",
       "metrics": [],
       "endpointLabel": "Vista BQ",
       "fields": []
@@ -5602,7 +6199,7 @@
           "name": "NombrePunto",
           "type": "STRING",
           "mode": "NULLABLE",
-          "description": "Nombre de la barra o punto de venta (ej. 'Barra Entel', 'Guardarropia'). API: spotName."
+          "description": "Nombre de la barra o punto de venta (ej. 'Barra Entel', 'Guardarropia'). En las órdenes con HoraEntrega es el punto donde se EMITIÓ el cupo (ej. 'Cover Entel**'), no la barra donde se canjeó: el API no expone el punto de canje. API: spotName."
         },
         {
           "name": "NumeroOrden",
@@ -5668,7 +6265,7 @@
           "name": "HoraEntrega",
           "type": "TIMESTAMP",
           "mode": "NULLABLE",
-          "description": "LEGACY: columna heredada de las cargas manuales por parquet (anteriores a 2026). El API de party/details no expone hora de entrega, así que el pipeline la deja NULL. Candidata a eliminar."
+          "description": "Momento del CANJE de la orden: cuándo se retiró en barra lo que ya estaba pedido. Viene a nivel de ORDEN (como HoraPedido) y se repite en cada línea. Esparcida a propósito: el API sólo trae la clave en las órdenes efectivamente canjeadas, así que NULL = no se canjeó (no es un dato faltante). Dos poblaciones: (1) los cupos que OnFire precarga a $0 en los puntos de cortesía del sponsor ('Cover Entel**', 'Covers**'), emitidos en masa días antes y canjeados el día del evento — es la tasa de canje de cortesías (GLO216: 1.762 de 10.467 órdenes; de los 3.600 cupos Entel se canjeó el 35%); (2) los pedidos de la app (Origen=APP), comprados y retirados con QR en barra. OJO: para los cupos de cortesía, NombrePunto se queda en el punto EMISOR, no en la barra de retiro — el API no expone dónde se canjeó (pendiente pedírselo a Aliosha). MISMO reloj que HoraPedido (UTC−3 fijo rotulado UTC): instante real = HoraEntrega + 3 h, lo calcula ffbb.venta_items como fecha_entrega. Verificado el 13-11-2026: en las órdenes APP de GLO206/GLO211/GLO216 el lag pedido→canje tiene mediana < 2 min y mínimo 6 s, y cero canjes anteriores al pedido — imposible si los relojes difirieran. GLO200 y GLO204 se cargaron antes de mapear el campo y tienen la columna en NULL: hay que recargarlos para comparar su canje. API: deliveryDate."
         }
       ]
     },
@@ -5688,12 +6285,14 @@
         "onfire.soldItems",
         "ffbb.motiondisplays_carts",
         "ffbb.motiondisplays_carts_items",
-        "ffbb.eventoMap"
+        "ffbb.eventoMap",
+        "glovox.categoriaEvento"
       ],
       "consumers": [
-        "glovox-operaciones"
+        "glovox-operaciones",
+        "bot de datos Slack (estante Operaciones, paso 8)"
       ],
-      "notes": "Venta FF&BB unificada (OnFire + Motion Displays). fecha_hora es el INSTANTE real en los dos proveedores (OnFire: reloj UTC−3 fijo + 3 h); fecha_evento = hora de Chile − 6 h. Motion entra con su detalle vigente y lo cobrado (cuentas abiertas de Mesas VIP), más una fila sin producto por cada pago: SUM(subtotal) = lo pagado = el dashboard de Motion. Ver docs/data-catalog.md.",
+      "notes": "Venta FF&BB unificada (OnFire + Motion Displays). fecha_hora es el INSTANTE real en los dos proveedores (OnFire: reloj UTC−3 fijo + 3 h); fecha_evento = hora de Chile − 6 h. Motion entra con su detalle vigente y lo cobrado (cuentas abiertas de Mesas VIP), más una fila sin producto por cada pago: SUM(subtotal) = lo pagado = el dashboard de Motion. Desde el 16-nov-2026 (paso 8 del bot) trae al final tipo_linea (venta | cupo_sponsor | cortesia | pago_sin_detalle), cupo_con_dato_canje, id_hoja, temporada, estado_estante y motivo_fuera. Es el lugar ÚNICO de la venta de barras: un proveedor nuevo (p. ej. el interno) se suma como otro bloque UNION ALL. Ver docs/data-catalog.md.",
       "metrics": [],
       "endpointLabel": "Vista BQ",
       "fields": []
