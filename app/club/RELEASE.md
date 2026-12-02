@@ -55,9 +55,18 @@ Country isolation has automated module-level coverage. An actual existing countr
 account has not been exercised in the browser; no account was impersonated or granted new
 permissions for testing. Operational failed-run, retention and 36-hour absence notifications
 also need an explicitly authorized recipient. The dashboard freshness warning and Scheduler
-retries exist, but do not replace notifications. The owner requested more detail on these two items on December 2; neither has been
-accepted as deferred or authorized for further access/notification changes. Publication
-was explicitly authorized and is complete; these acceptance items keep closeout open.
+retries exist, but do not replace notifications. On 2026-12-02, the owner explicitly
+accepted closing this delivery and deferring both items to future work:
+
+- Configure failed-run, retention-failure and 36-hour publication-absence alerts after
+  selecting an authorized recipient and verifying notification delivery.
+- Exercise an existing country-restricted account through pages, direct links, filters
+  and CSV exports when an authorized session is available.
+
+These items are not implemented or claimed as verified. No notification recipient,
+account impersonation or access grant is authorized by this deferral. PRIME and benefits
+remain separately deferred as recorded in the delivery scope. The implemented delivery,
+production verification and documentation are complete.
 
 ## Publication status
 
