@@ -1,5 +1,6 @@
 import {
   BookUser,
+  CalendarRange,
   Briefcase,
   Building2,
   ClipboardCheck,
@@ -36,6 +37,7 @@ export const GROUP_ICON_MAP: Record<string, LucideIcon> = {
   "clipboard-check": ClipboardCheck,
   presentation: Presentation,
   map: MapIcon,
+  "calendar-range": CalendarRange,
 };
 
 export const FALLBACK_GROUP_ICON: LucideIcon = Ticket;
