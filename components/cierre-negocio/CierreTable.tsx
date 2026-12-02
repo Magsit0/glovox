@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type KeyboardEvent } from "react";
-import { X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { useRouter } from "@/lib/use-router";
 import StandardMultiFilter from "@/components/filters/StandardMultiFilter";
 import FilterConflictNotice from "@/components/filters/FilterConflictNotice";
@@ -190,6 +190,10 @@ const COLUMNS: { key: keyof NegocioRow; label: string }[] = [
   { key: "updated_at", label: "Actualizado" },
 ];
 
+function sinTildes(s: string | null | undefined): string {
+  return String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
 export default function CierreTable({ rows }: { rows: NegocioRow[] }) {
   const router = useRouter();
   // Los defaults no se corrigen cuando cambian `rows` (GrupoNav cambia de grupo
@@ -230,13 +234,28 @@ export default function CierreTable({ rows }: { rows: NegocioRow[] }) {
 
   const filtered = useMemo(() => filtrar(rows, FACETAS, sel), [rows, sel]);
 
+  // Buscador libre sobre lo que dejan los filtros: todas las palabras deben
+  // aparecer (en cualquier orden) en ID, nombre, cliente, RUT, ejecutivo o área.
+  // Sin distinguir mayúsculas ni tildes.
+  const [busqueda, setBusqueda] = useState("");
+  const buscados = useMemo(() => {
+    const terminos = sinTildes(busqueda).split(/\s+/).filter(Boolean);
+    if (terminos.length === 0) return filtered;
+    return filtered.filter((r) => {
+      const texto = sinTildes(
+        [r.id, r.folio, r.referencia, r.razon_cliente, r.rut_cliente, r.ejecutivo, r.area_negocio].join(" "),
+      );
+      return terminos.every((t) => texto.includes(t));
+    });
+  }, [filtered, busqueda]);
+
   // Un solo orden para las dos tablas (van fila a fila, lado a lado).
   type SortKey = keyof NegocioRow | "dias_creacion" | "dias_sin_modificar";
   const getters = {} as Record<SortKey, (r: NegocioRow) => string | number | null>;
   for (const col of COLUMNS) getters[col.key] = (r) => (r[col.key] as string | number | null) ?? null;
   getters.dias_creacion = (r) => daysSince(r.fecha_asignacion);
   getters.dias_sin_modificar = (r) => daysSinceUpdated(r.updated_at);
-  const { sorted: visibles, sort, toggle } = useSortable<NegocioRow, SortKey>(filtered, getters);
+  const { sorted: visibles, sort, toggle } = useSortable<NegocioRow, SortKey>(buscados, getters);
 
   // Filtros que chocan entre sí cuando la combinación no deja ningún negocio.
   // Sin filas de entrada no hay conflicto que explicar: la tabla dice "Sin resultados".
@@ -257,7 +276,8 @@ export default function CierreTable({ rows }: { rows: NegocioRow[] }) {
   const onMultiChange = (key: "area" | "cliente", next: Set<string>) =>
     setFaceta(key, new Set(normalizarSeleccion(next, universo[key])));
 
-  const isDefault = FACETA_KEYS.every((key) => sameSet(sel[key], DEFAULT_SEL[key]));
+  const isDefault =
+    busqueda.trim() === "" && FACETA_KEYS.every((key) => sameSet(sel[key], DEFAULT_SEL[key]));
 
   // Cliente único: el elegido, o el único del universo (grupo de GrupoNav por
   // RUT). En ese caso elegirlo se normaliza a "Todos", y el RUT igual debe verse.
@@ -294,9 +314,9 @@ export default function CierreTable({ rows }: { rows: NegocioRow[] }) {
     <div className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col justify-center">
-          <span className="font-sans text-2xl font-bold text-[var(--ink)]">{filtered.length}</span>
+          <span className="font-sans text-2xl font-bold text-[var(--ink)]">{buscados.length}</span>
           <span className="font-sans text-xs text-[var(--ink-muted)]">
-            negocio{filtered.length !== 1 ? "s" : ""}
+            negocio{buscados.length !== 1 ? "s" : ""}
           </span>
         </div>
         <div className="flex flex-col gap-2">
@@ -326,6 +346,32 @@ export default function CierreTable({ rows }: { rows: NegocioRow[] }) {
       </div>
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end gap-4">
+          <label className="flex flex-col gap-1.5">
+            <span className="font-sans text-xs text-[var(--ink-muted)]">Buscar</span>
+            <span className="relative block">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-subtle)]"
+              />
+              <input
+                type="search"
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                placeholder="ID, negocio, cliente, RUT…"
+                className="w-72 rounded-lg border border-[var(--divider)] bg-[var(--surface)] py-2 pl-9 pr-8 font-sans text-sm text-[var(--ink)] placeholder:text-[var(--ink-subtle)] transition-colors hover:border-[var(--ink)] focus:border-[#9F99F8] focus:outline-none focus:ring-1 focus:ring-[#9F99F8] [&::-webkit-search-cancel-button]:hidden"
+              />
+              {busqueda && (
+                <button
+                  type="button"
+                  aria-label="Borrar búsqueda"
+                  onClick={() => setBusqueda("")}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[var(--ink-subtle)] transition-colors hover:text-[var(--ink)]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </span>
+          </label>
           <StandardMultiFilter
             label={FACETA_LABEL.area}
             selected={sel.area}
@@ -352,9 +398,9 @@ export default function CierreTable({ rows }: { rows: NegocioRow[] }) {
               </span>
             )}
           </div>
-          {(sel.area.size > 0 || sel.cliente.size > 0) && (
+          {(sel.area.size > 0 || sel.cliente.size > 0 || busqueda.trim() !== "") && (
             <span className="pb-2.5 font-sans text-xs text-[var(--ink-muted)]">
-              {filtered.length} resultado{filtered.length !== 1 ? "s" : ""}
+              {buscados.length} resultado{buscados.length !== 1 ? "s" : ""}
             </span>
           )}
           {/* Vuelve al estado por defecto (NOTA DE VENTA / EN PROCESO / Abierto,
@@ -362,7 +408,10 @@ export default function CierreTable({ rows }: { rows: NegocioRow[] }) {
           {!isDefault && (
             <button
               type="button"
-              onClick={() => setSel(DEFAULT_SEL)}
+              onClick={() => {
+                setSel(DEFAULT_SEL);
+                setBusqueda("");
+              }}
               className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 font-sans text-sm text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-alt)] hover:text-[var(--ink)]"
             >
               <X className="h-3.5 w-3.5" />
@@ -397,7 +446,7 @@ export default function CierreTable({ rows }: { rows: NegocioRow[] }) {
               </tr>
             </thead>
             <tbody>
-              {filtered.length === 0 ? (
+              {buscados.length === 0 ? (
                 <tr>
                   <td
                     colSpan={COLUMNS.length}
@@ -453,7 +502,7 @@ export default function CierreTable({ rows }: { rows: NegocioRow[] }) {
               </tr>
             </thead>
             <tbody>
-              {filtered.length === 0 ? (
+              {buscados.length === 0 ? (
                 <tr>
                   <td className="px-4 py-8 text-center text-[#666666]">—</td>
                 </tr>

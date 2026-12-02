@@ -535,6 +535,12 @@ body {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 6pt !important;
   }
+  /* Marcas (3 tarjetas) + FF&BB (1) en /cierre-negocio: misma grilla que kpis-4. */
+  [data-pdf-grid="grupos-3-1"] {
+    display: grid !important;
+    grid-template-columns: 3fr 1fr !important;
+    gap: 6pt !important;
+  }
   [data-pdf-grid="side-by-side"] {
     display: grid !important;
     grid-template-columns: 1fr !important;

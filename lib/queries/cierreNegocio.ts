@@ -8,6 +8,8 @@ import {
   getMesasVipDetalleByEvento,
 } from "@/lib/queries/mesasVip";
 import { getMediosAggByEvento, getMediosDetalleByEvento } from "@/lib/queries/medios";
+import { getPaseCuotaByEvento, type PaseCuota } from "@/lib/queries/paseTemporada";
+import { getFfbbSplitByEvento, type FfbbSplit } from "@/lib/queries/ffbbSplit";
 import {
   getProductoAggByEvento,
   getProductoDetalleByEvento,
@@ -146,6 +148,12 @@ export interface NegocioDetail {
   mesasVipDetalle: IngresoDetalleRow[];
   mediosDetalle: IngresoDetalleRow[];
   productoDetalle: IngresoDetalleRow[];
+  // Parte del pase de temporada que le toca al evento (venta y cargo del pase ÷
+  // fechas, desde Punto Ticket). null si ningún pase cubre el evento.
+  pase: PaseCuota | null;
+  // Venta FF&BB de OnFire separada en comida y bebidas. null sin ventas o si la
+  // consulta falla (la tarjeta muestra solo el total).
+  ffbbSplit: FfbbSplit | null;
   // NOTA: el % de rebate NO vive acá a propósito — el detalle se cachea 5 min
   // por proceso y el % es editable en la propia página; se lee fresco en cada
   // render desde page.tsx (getRebatePorcentaje) para que el guardado se vea
@@ -376,6 +384,8 @@ export async function getNegocioDetail(externalId: string): Promise<NegocioDetai
   let mesasVipDetalle: IngresoDetalleRow[] = [];
   let mediosDetalle: IngresoDetalleRow[] = [];
   let productoDetalle: IngresoDetalleRow[] = [];
+  let pase: PaseCuota | null = null;
+  let ffbbSplit: FfbbSplit | null = null;
   if (negocio) {
     const area = (negocio.area_negocio ?? "").trim().toLowerCase();
     const eventoId = (negocio.referencia ?? "").trim().slice(0, 6).toUpperCase();
@@ -390,6 +400,8 @@ export async function getNegocioDetail(externalId: string): Promise<NegocioDetai
         mesasVipDet,
         mediosDet,
         productoDet,
+        paseCuota,
+        ffbbSplitRaw,
       ] = await Promise.all([
         withTimeout(query<Record<string, unknown>>(EVENTO_SQL, { eventoId })),
         getMarcaIngresosAggByEvento(eventoId),
@@ -400,6 +412,8 @@ export async function getNegocioDetail(externalId: string): Promise<NegocioDetai
         getMesasVipDetalleByEvento(eventoId),
         getMediosDetalleByEvento(eventoId),
         getProductoDetalleByEvento(eventoId),
+        withTimeout(getPaseCuotaByEvento(eventoId)),
+        withTimeout(getFfbbSplitByEvento(eventoId)).catch(() => null),
       ]);
       evento = eventoRaw[0]
         ? (serialize(eventoRaw[0]) as unknown as CierreEventoRow)
@@ -417,6 +431,8 @@ export async function getNegocioDetail(externalId: string): Promise<NegocioDetai
       mesasVipDetalle = mesasVipDet;
       mediosDetalle = mediosDet;
       productoDetalle = productoDet;
+      pase = paseCuota;
+      ffbbSplit = ffbbSplitRaw;
     }
   }
 
@@ -441,6 +457,8 @@ export async function getNegocioDetail(externalId: string): Promise<NegocioDetai
     mesasVipDetalle,
     mediosDetalle,
     productoDetalle,
+    pase,
+    ffbbSplit,
   };
   detailCache.set(cacheKey, { data: detail, timestamp: now });
   return detail;

@@ -8,6 +8,8 @@ import { compactCurrency, formatCurrency, formatNumber } from "@/lib/unabase/for
 import { REBATE_PCT_DEFAULT, rebateFrom } from "@/lib/constants/rebate";
 import RebatePctEditor from "@/components/cierre-negocio/RebatePctEditor";
 import TotalIngresosDonut from "@/components/cierre-negocio/TotalIngresosDonut";
+import type { PaseCuota } from "@/lib/queries/paseTemporada";
+import type { FfbbSplit } from "@/lib/queries/ffbbSplit";
 
 interface Props {
   evento: CierreEventoRow;
@@ -27,9 +29,15 @@ interface Props {
   mesasVipDetalle: IngresoDetalleRow[];
   mediosDetalle: IngresoDetalleRow[];
   productoDetalle: IngresoDetalleRow[];
+  /** Parte del pase de temporada que cubre este evento (venta y cargo ÷ fechas). */
+  pase?: PaseCuota | null;
   /** El evento es anterior a la carga en ONEPAGER (temporada 25-26): una
    *  fuente sin filas es "sin carga", no $0. */
   onepagerSinCarga?: boolean;
+  /** El usuario tiene acceso a /onepager: solo entonces se ofrece "Editar en ONEPAGER". */
+  puedeEditarOnepager?: boolean;
+  /** Venta FF&BB de OnFire separada en comida y bebidas (bruto). */
+  ffbbSplit?: FfbbSplit | null;
 }
 
 // Los inputs externos se muestran NETOS como número principal, con el IVA y el
@@ -53,6 +61,8 @@ interface Metric {
   label: string;
   /** Monto neto — número principal de la tarjeta. */
   neto: string;
+  /** El mismo neto al peso, bajo el número grande. */
+  netoExacto?: string;
   /** IVA del monto (debajo, junto al total). */
   iva?: string;
   /** Total con IVA (debajo, junto al IVA). */
@@ -76,6 +86,7 @@ function brutoMetric(label: string, bruto: number | null, source: string): Metri
   return {
     label,
     neto: compactCurrency(neto),
+    netoExacto: formatCurrency(neto),
     iva: compactCurrency(bruto - neto),
     total: compactCurrency(bruto),
     source,
@@ -102,6 +113,7 @@ function onepagerMetric(
   return {
     label,
     neto: neto != null ? compactCurrency(neto) : "—",
+    netoExacto: neto != null ? formatCurrency(neto) : undefined,
     iva: hasIva ? compactCurrency(bruto - neto) : undefined,
     total: hasIva ? compactCurrency(bruto) : undefined,
     source,
@@ -111,7 +123,7 @@ function onepagerMetric(
 
 /** Nombre de cada fuente del ONEPAGER dentro de una frase. */
 const NOMBRE_FUENTE: Record<string, string> = {
-  "Ingresos marcas": "marcas",
+  Fee: "fee de marcas",
   "Mesas VIP": "mesas VIP",
   Medios: "medios",
   Producto: "producto",
@@ -125,7 +137,13 @@ function listaY(items: string[]): string {
 
 const DETALLE_MAX_ROWS = 12;
 
-function DetalleTooltip({ detalle }: { detalle: IngresoDetalleRow[] }) {
+function DetalleTooltip({
+  detalle,
+  puedeEditarOnepager,
+}: {
+  detalle: IngresoDetalleRow[];
+  puedeEditarOnepager: boolean;
+}) {
   const visibles = detalle.slice(0, DETALLE_MAX_ROWS);
   const resto = detalle.length - visibles.length;
   return (
@@ -156,20 +174,28 @@ function DetalleTooltip({ detalle }: { detalle: IngresoDetalleRow[] }) {
           + {resto} cliente{resto === 1 ? "" : "s"} más
         </p>
       )}
-      <Link
-        href="/onepager"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="mt-2 flex items-center gap-1.5 border-t border-[#E5E5E5] pt-2 font-sans text-xs font-medium text-[#9F99F8] transition-colors hover:text-[#8780F0]"
-      >
-        <ExternalLink className="h-3.5 w-3.5" />
-        Editar en ONEPAGER
-      </Link>
+      {puedeEditarOnepager && (
+        <Link
+          href="/onepager"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-2 flex items-center gap-1.5 border-t border-[#E5E5E5] pt-2 font-sans text-xs font-medium text-[#9F99F8] transition-colors hover:text-[#8780F0]"
+        >
+          <ExternalLink className="h-3.5 w-3.5" />
+          Editar en ONEPAGER
+        </Link>
+      )}
     </div>
   );
 }
 
-function MetricCard({ m }: { m: Metric }) {
+function MetricCard({
+  m,
+  puedeEditarOnepager,
+}: {
+  m: Metric;
+  puedeEditarOnepager: boolean;
+}) {
   const hasDetalle = !!m.detalle && m.detalle.length > 0;
   return (
     <article
@@ -185,6 +211,11 @@ function MetricCard({ m }: { m: Metric }) {
       >
         {m.neto}
       </p>
+      {m.netoExacto && !m.sinCarga && (
+        <p className="mt-1.5 font-sans text-sm tabular-nums text-[#666666]">
+          {m.netoExacto}
+        </p>
+      )}
       {(m.iva || m.total) && (
         <p className="mt-3 font-sans text-xs text-[#666666]">
           {m.iva && (
@@ -204,8 +235,85 @@ function MetricCard({ m }: { m: Metric }) {
       {/* mt-auto: el source siempre queda al pie, así todas las cards se leen
           alineadas abajo aunque su contenido intermedio (ej. Rebate) sea más largo. */}
       <p className="mt-auto pt-3 font-sans text-xs text-[#999999]">{m.source}</p>
-      {hasDetalle && <DetalleTooltip detalle={m.detalle!} />}
+      {hasDetalle && <DetalleTooltip detalle={m.detalle!} puedeEditarOnepager={puedeEditarOnepager} />}
     </article>
+  );
+}
+
+const pctDe = (parte: number, total: number): string =>
+  total > 0 ? `${((parte / total) * 100).toFixed(1)}%` : "—";
+
+/** Encabezado de un grupo de ingresos: nombre y % del total a la izquierda,
+ *  subtotal neto (compacto y exacto) a la derecha. */
+function GrupoHeader({
+  nombre,
+  detalle,
+  neto,
+  totalNeto,
+}: {
+  nombre: string;
+  detalle: string;
+  neto: number;
+  totalNeto: number;
+}) {
+  return (
+    <header className="flex items-end justify-between gap-3 border-b border-[#E5E5E5] pb-2.5">
+      <div className="min-w-0">
+        <p className="flex items-center gap-2 font-display text-lg font-bold tracking-tight text-[#333333]">
+          <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-[#9F99F8]" />
+          {nombre}
+          <span className="font-sans text-xs font-normal text-[#999999]">
+            {pctDe(neto, totalNeto)} del total
+          </span>
+        </p>
+        <p className="mt-0.5 truncate pl-4 font-sans text-xs text-[#999999]">{detalle}</p>
+      </div>
+      <div className="shrink-0 text-right">
+        <p className="font-display text-lg font-bold leading-tight tracking-tight text-[#333333]">
+          {compactCurrency(neto)}
+        </p>
+        <p className="font-sans text-xs tabular-nums text-[#666666]">{formatCurrency(neto)}</p>
+      </div>
+    </header>
+  );
+}
+
+/** Venta FF&BB repartida entre bebidas y comida: barra de 2 tramos + filas. */
+function FfbbSplitDetalle({ bebidasNeto, comidaNeto }: { bebidasNeto: number; comidaNeto: number }) {
+  const total = bebidasNeto + comidaNeto;
+  if (total <= 0) return null;
+  const filas = [
+    { label: "Bebidas", neto: bebidasNeto, color: "#9F99F8" },
+    { label: "Comida", neto: comidaNeto, color: "#87DACD" },
+  ];
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-white">
+        {filas.map((f) => (
+          <span
+            key={f.label}
+            style={{ width: `${(f.neto / total) * 100}%`, backgroundColor: f.color }}
+          />
+        ))}
+      </div>
+      <ul className="flex flex-col gap-1">
+        {filas.map((f) => (
+          <li key={f.label} className="flex items-center justify-between gap-2 font-sans text-xs">
+            <span className="flex items-center gap-1.5 text-[#666666]">
+              <span
+                className="inline-block h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: f.color }}
+              />
+              {f.label}
+            </span>
+            <span className="tabular-nums text-[#333333]">
+              {compactCurrency(f.neto)}
+              <span className="text-[#999999]"> · {pctDe(f.neto, total)}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -225,7 +333,10 @@ export default function EventoResumen({
   mesasVipDetalle,
   mediosDetalle,
   productoDetalle,
+  pase = null,
   onepagerSinCarga = false,
+  puedeEditarOnepager = false,
+  ffbbSplit = null,
 }: Props) {
   const [valorMode, setValorMode] = useState<ValorMode>("total");
   const asistentes = evento.totalAsistentes;
@@ -243,7 +354,15 @@ export default function EventoResumen({
 
   const tBruto = scale(evento.totalVentaTickets);
   const fBruto = scale(evento.totalVentaFfbb);
-  const cargoBruto = scale(evento.totalCargoServicio);
+  const cargoEventoBruto = scale(evento.totalCargoServicio);
+  // Pase de temporada: su venta de tickets y su cargo por servicio se reparten
+  // entre las fechas que cubre; la parte del cargo entra al rebate del evento.
+  const paseBruto = scale(pase?.ventaBruta ?? null);
+  const paseCargoBruto = scale(pase?.cargoBruto ?? null);
+  const cargoBruto =
+    cargoEventoBruto == null && paseCargoBruto == null
+      ? null
+      : (cargoEventoBruto ?? 0) + (paseCargoBruto ?? 0);
   const marcaNeto = scale(marcaIngresoNeto);
   const marcaBruto = scale(marcaIngresoBruto);
   const mesasVipNetoEsc = scale(mesasVipNeto);
@@ -262,6 +381,7 @@ export default function EventoResumen({
   // Total ingresos = las 7 fuentes de la izquierda (el cargo entra solo como rebate).
   const totalNeto =
     (tBruto != null ? netoDe(tBruto) : 0) +
+    (paseBruto != null ? netoDe(paseBruto) : 0) +
     (rebateNeto ?? 0) +
     (fBruto != null ? netoDe(fBruto) : 0) +
     (marcaNeto ?? 0) +
@@ -270,6 +390,7 @@ export default function EventoResumen({
     (productoNetoEsc ?? 0);
   const totalBruto =
     (tBruto ?? 0) +
+    (paseBruto ?? 0) +
     (rebateBruto ?? 0) +
     (fBruto ?? 0) +
     (marcaBruto ?? 0) +
@@ -277,19 +398,32 @@ export default function EventoResumen({
     (mediosBrutoEsc ?? 0) +
     (productoBrutoEsc ?? 0);
 
+  // Tres grupos: lo que entra por la ticketera (tickets, pase, mesas VIP, rebate),
+  // lo que pagan las marcas (fee, medios, producto) y la venta de barra (FF&BB).
+  const ticketsGrupoNeto =
+    (tBruto != null ? netoDe(tBruto) : 0) +
+    (paseBruto != null ? netoDe(paseBruto) : 0) +
+    (mesasVipNetoEsc ?? 0) +
+    (rebateNeto ?? 0);
+  const marcasGrupoNeto = (marcaNeto ?? 0) + (mediosNetoEsc ?? 0) + (productoNetoEsc ?? 0);
+  const ffbbGrupoNeto = fBruto != null ? netoDe(fBruto) : 0;
+
   const donutSlices = [
-    { label: "Tickets", value: tBruto != null ? netoDe(tBruto) : 0 },
-    { label: "Rebate", value: rebateNeto ?? 0 },
-    { label: "FF&BB", value: fBruto != null ? netoDe(fBruto) : 0 },
-    { label: "Marcas", value: marcaNeto ?? 0 },
-    { label: "Mesas VIP", value: mesasVipNetoEsc ?? 0 },
-    { label: "Medios", value: mediosNetoEsc ?? 0 },
-    { label: "Producto", value: productoNetoEsc ?? 0 },
+    { label: "Tickets", value: ticketsGrupoNeto },
+    { label: "Marcas", value: marcasGrupoNeto },
+    { label: "FF&BB", value: ffbbGrupoNeto },
   ];
+
+  // FF&BB: comida desde OnFire; bebidas = el resto del total del cierre, así
+  // las dos partes siempre suman la tarjeta.
+  const comidaBrutaEsc = scale(ffbbSplit?.comidaBruta ?? null);
+  const comidaNeto =
+    comidaBrutaEsc != null && fBruto != null ? netoDe(Math.min(comidaBrutaEsc, fBruto)) : null;
 
   const rebateMetric: Metric = {
     label: "Rebate",
     neto: rebateNeto != null ? compactCurrency(rebateNeto) : "—",
+    netoExacto: rebateNeto != null ? formatCurrency(rebateNeto) : undefined,
     iva: rebateBruto != null && rebateNeto != null
       ? compactCurrency(rebateBruto - rebateNeto)
       : undefined,
@@ -310,32 +444,71 @@ export default function EventoResumen({
             {compactCurrency(cargoBruto)} con IVA
           </span>
         )}
+        {paseCargoBruto != null && paseCargoBruto > 0 && (
+          <span className="font-sans text-xs text-[#999999]">
+            Incluye {compactCurrency(netoDe(paseCargoBruto))} neto del cargo del
+            pase
+          </span>
+        )}
       </div>
     ),
   };
 
-  // Fila de arriba: las 3 fuentes que NO vienen del ONEPAGER (ticketera + OnFire).
-  const ingresosTop: Metric[] = [
-    brutoMetric("Venta tickets", tBruto, "desde Punto Ticket"),
-    rebateMetric,
-    brutoMetric("Venta FF&BB", fBruto, "desde OnFire"),
-  ];
-  // Fila de abajo: los 4 inputs imputados en el ONEPAGER. En un evento anterior
-  // a la carga, una fuente sin filas es "Sin carga" (no sabemos si fue $0).
+  const paseMetric: Metric | null = pase
+    ? {
+        ...brutoMetric(
+          "Pase de temporada",
+          paseBruto,
+          `desde Punto Ticket · ${pase.pases.map((p) => p.paseId).join(" + ")}`,
+        ),
+        extra: (
+          <div className="flex flex-col gap-1">
+            {pase.pases.map((p) => (
+              <span key={p.paseId} className="font-sans text-xs text-[#999999]">
+                1/{p.fechas} de {compactCurrency(p.ventaBrutaTotal)} con IVA
+                {p.pasesVendidos != null
+                  ? ` · ${formatNumber(p.pasesVendidos)} pases`
+                  : ""}
+              </span>
+            ))}
+          </div>
+        ),
+      }
+    : null;
+
+  // En un evento anterior a la carga del ONEPAGER, una fuente sin filas es
+  // "Sin carga" (no sabemos si fue $0).
   const sinFilas = (detalle: IngresoDetalleRow[]) => onepagerSinCarga && detalle.length === 0;
-  const ingresosOnepager: Metric[] = [
-    onepagerMetric("Ingresos marcas", marcaNeto, marcaBruto, "desde ONEPAGER", marcaDetalle, sinFilas(marcaDetalle)),
-    onepagerMetric("Mesas VIP", mesasVipNetoEsc, mesasVipBrutoEsc, "desde ONEPAGER", mesasVipDetalle, sinFilas(mesasVipDetalle)),
+  const mesasVipMetric = onepagerMetric("Mesas VIP", mesasVipNetoEsc, mesasVipBrutoEsc, "desde ONEPAGER", mesasVipDetalle, sinFilas(mesasVipDetalle));
+
+  // Grupo Tickets: el pase de temporada aparece solo en los eventos que cubre.
+  const grupoTickets: Metric[] = [
+    brutoMetric("Venta tickets", tBruto, "desde Punto Ticket"),
+    ...(paseMetric ? [paseMetric] : []),
+    mesasVipMetric,
+    rebateMetric,
+  ];
+  const grupoMarcas: Metric[] = [
+    onepagerMetric("Fee", marcaNeto, marcaBruto, "desde ONEPAGER", marcaDetalle, sinFilas(marcaDetalle)),
     onepagerMetric("Medios", mediosNetoEsc, mediosBrutoEsc, "desde ONEPAGER", mediosDetalle, sinFilas(mediosDetalle)),
     onepagerMetric("Producto", productoNetoEsc, productoBrutoEsc, "desde ONEPAGER", productoDetalle, sinFilas(productoDetalle)),
   ];
-  const fuentesSinCarga = ingresosOnepager
+  const ffbbMetric: Metric = {
+    ...brutoMetric("Venta FF&BB", fBruto, "desde OnFire"),
+    extra:
+      comidaNeto != null && fBruto != null ? (
+        <FfbbSplitDetalle bebidasNeto={netoDe(fBruto) - comidaNeto} comidaNeto={comidaNeto} />
+      ) : undefined,
+  };
+
+  const fuentesSinCarga = [mesasVipMetric, ...grupoMarcas]
     .filter((m) => m.sinCarga)
     .map((m) => NOMBRE_FUENTE[m.label] ?? m.label);
   const formula =
     fuentesSinCarga.length > 0
       ? `Sin ${listaY(fuentesSinCarga)}: la temporada no está cargada en ONEPAGER`
-      : "Tickets + Rebate + FF&BB + Marcas + Mesas VIP + Medios + Producto";
+      : "Tickets + Marcas + FF&BB";
+  const ticketsDetalle = `Venta${pase ? ", pase" : ""}, mesas VIP y rebate`;
 
   return (
     <section data-pdf-section className="flex flex-col gap-4">
@@ -394,28 +567,57 @@ export default function EventoResumen({
         </div>
       </header>
 
-      {/* 7 ingresos a la izquierda → confluyen al total, exclusivo a la derecha.
-          Arriba las 3 fuentes de ticketera/OnFire; abajo los 4 inputs del ONEPAGER. */}
+      {/* Ingresos en 3 grupos a la izquierda → confluyen al total, a la derecha.
+          Arriba Tickets (4 columnas con pase, 3 sin él); abajo Marcas (3) + FF&BB (1),
+          sobre la misma grilla de 4 columnas para que las tarjetas queden alineadas. */}
       <div
         data-pdf-grid="side-by-side"
         className="grid grid-cols-1 gap-6 lg:grid-cols-4"
       >
-        <div className="flex flex-col gap-6 lg:col-span-3">
-          <div
-            data-pdf-grid="kpis-3"
-            className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
-          >
-            {ingresosTop.map((m) => (
-              <MetricCard key={m.label} m={m} />
-            ))}
+        <div className="flex flex-col gap-8 lg:col-span-3">
+          <div className="flex flex-col gap-4">
+            <GrupoHeader
+              nombre="Tickets"
+              detalle={ticketsDetalle}
+              neto={ticketsGrupoNeto}
+              totalNeto={totalNeto}
+            />
+            <div
+              data-pdf-grid={grupoTickets.length === 4 ? "kpis-4" : "kpis-3"}
+              className={`grid grid-cols-1 gap-6 sm:grid-cols-2 ${
+                grupoTickets.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"
+              }`}
+            >
+              {grupoTickets.map((m) => (
+                <MetricCard key={m.label} m={m} puedeEditarOnepager={puedeEditarOnepager} />
+              ))}
+            </div>
           </div>
-          <div
-            data-pdf-grid="kpis-4"
-            className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4"
-          >
-            {ingresosOnepager.map((m) => (
-              <MetricCard key={m.label} m={m} />
-            ))}
+          <div data-pdf-grid="grupos-3-1" className="grid grid-cols-1 gap-6 lg:grid-cols-4">
+            <div className="flex flex-col gap-4 lg:col-span-3">
+              <GrupoHeader
+                nombre="Marcas"
+                detalle="Fee, medios y producto"
+                neto={marcasGrupoNeto}
+                totalNeto={totalNeto}
+              />
+              <div data-pdf-grid="kpis-3" className="grid flex-1 grid-cols-1 gap-6 sm:grid-cols-3">
+                {grupoMarcas.map((m) => (
+                  <MetricCard key={m.label} m={m} puedeEditarOnepager={puedeEditarOnepager} />
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-col gap-4">
+              <GrupoHeader
+                nombre="FF&BB"
+                detalle="Bebidas y comida"
+                neto={ffbbGrupoNeto}
+                totalNeto={totalNeto}
+              />
+              <div className="flex flex-1 flex-col">
+                <MetricCard m={ffbbMetric} puedeEditarOnepager={puedeEditarOnepager} />
+              </div>
+            </div>
           </div>
         </div>
 
@@ -426,6 +628,9 @@ export default function EventoResumen({
           <p className="mt-2 font-display text-5xl font-bold leading-none tracking-tight text-white">
             {compactCurrency(totalNeto)}
           </p>
+          <p className="mt-2 font-sans text-base tabular-nums text-white/90">
+            {formatCurrency(totalNeto)}
+          </p>
           <p className="mt-4 font-sans text-sm text-white/80">
             IVA {compactCurrency(totalBruto - totalNeto)}
             {"  ·  "}
@@ -435,7 +640,7 @@ export default function EventoResumen({
           {totalNeto > 0 && (
             <div className="mt-6 border-t border-white/20 pt-6">
               <p className="mb-3 font-sans text-xs text-white/80">
-                Distribución por fuente
+                Distribución por grupo
               </p>
               <TotalIngresosDonut slices={donutSlices} />
             </div>

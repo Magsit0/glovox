@@ -640,7 +640,10 @@ export default async function CierreNegocioPage({ searchParams }: PageProps) {
           mesasVipDetalle={detail.mesasVipDetalle}
           mediosDetalle={detail.mediosDetalle}
           productoDetalle={detail.productoDetalle}
+          pase={detail.pase}
+          ffbbSplit={detail.ffbbSplit}
           onepagerSinCarga={onepagerSinCarga}
+          puedeEditarOnepager={canAccessPath(permissions, "/onepager")}
         />
       )}
       <UnabaseHeading />

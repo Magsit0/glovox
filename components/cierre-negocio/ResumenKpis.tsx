@@ -25,6 +25,8 @@ type MargenView = "utilidad" | "margen";
 interface Kpi {
   label: string;
   value: string;
+  /** El mismo monto al peso, bajo el número grande. */
+  exact?: string;
   caption?: string;
   deltaTone?: Tone;
   /** Cifra(s) secundaria(s), chicas y apagadas, bajo el valor principal. */
@@ -97,6 +99,7 @@ function utilidadKpi(args: {
     return {
       label: labelUtilidad,
       value: utilidad != null ? compactCurrency(utilidad) : "—",
+      exact: utilidad != null ? formatCurrency(utilidad) : undefined,
       caption: ratio != null ? `Margen ${pct(ratio)}` : undefined,
       deltaTone: tone,
       subLines: [resta, args.extraSubLine].filter((l): l is string => Boolean(l)),
@@ -107,7 +110,7 @@ function utilidadKpi(args: {
   return {
     label: labelMargen,
     value: ratio != null ? pct(ratio) : "—",
-    caption: utilidad != null ? `Utilidad ${compactCurrency(utilidad)}` : undefined,
+    caption: utilidad != null ? `Utilidad ${formatCurrency(utilidad)}` : undefined,
     deltaTone: tone,
     subLines: resta ? [resta] : undefined,
     badge: "Neto",
@@ -131,7 +134,7 @@ function buildRows(
   const ventaNetaKpi: Kpi = {
     label: "Venta neta",
     value: vNeta != null ? compactCurrency(vNeta) : "—",
-    caption: vNeta != null ? formatCurrency(vNeta) : undefined,
+    exact: vNeta != null ? formatCurrency(vNeta) : undefined,
     subLines:
       vNeta != null && vBruta != null
         ? [`Con IVA ${compactCurrency(vBruta)} (IVA ${compactCurrency(vBruta - vNeta)})`]
@@ -148,7 +151,7 @@ function buildRows(
   const gastoPresupuestadoKpi: Kpi = {
     label: "Gasto presupuestado",
     value: gPresup != null ? compactCurrency(gPresup) : "—",
-    caption: gPresup != null ? formatCurrency(gPresup) : undefined,
+    exact: gPresup != null ? formatCurrency(gPresup) : undefined,
     subLines:
       gPresupItems != null
         ? [
@@ -184,6 +187,7 @@ function buildRows(
   const ventaFacturadaKpi: Kpi = {
     label: "Venta facturada",
     value: vFact != null ? compactCurrency(vFact) : "—",
+    exact: vFact != null ? formatCurrency(vFact) : undefined,
     subLines:
       resumen?.ventaNetaDocumentada != null
         ? [`Documentado ${compactCurrency(resumen.ventaNetaDocumentada)} · ${docsVenta} docs`]
@@ -198,6 +202,7 @@ function buildRows(
   const gastoRealKpi: Kpi = {
     label: "Gasto real (OC)",
     value: gReal != null ? compactCurrency(gReal) : "—",
+    exact: gReal != null ? formatCurrency(gReal) : undefined,
     subLines:
       gNetoDoc != null
         ? [`Documentado ${compactCurrency(gNetoDoc)} · ${lineasGasto} líneas`]
@@ -343,6 +348,9 @@ function KpiCard({
         <p className="font-display text-4xl font-bold leading-none tracking-tight text-[#333333]">
           {k.value}
         </p>
+        {k.exact && (
+          <p className="mt-1.5 font-sans text-sm tabular-nums text-[#666666]">{k.exact}</p>
+        )}
         {k.formula && (
           <span className="mt-2 inline-flex w-fit items-center rounded-md bg-[#FAFAFA] px-2 py-1 font-sans text-[11px] text-[#666666]">
             {k.formula}
