@@ -299,36 +299,61 @@ function KpiSection({ kpis }: { kpis: FreesKpis }) {
     0,
     kpis.cortesiasConRecipient - kpis.totalCanjeadas,
   );
+  const canjeadasSinValidar = Math.max(
+    0,
+    kpis.totalCanjeadas - kpis.totalValidadas,
+  );
 
   return (
-    <section className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-5">
+    // Embudo simétrico desde lg: arriba las 4 cantidades, abajo cada tasa
+    // centrada entre las dos cantidades que compara (grilla de 8 columnas).
+    <section className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-8">
       <KpiCard
+        className="lg:col-span-2 lg:col-start-1 lg:row-start-1"
         label="Cortesías emitidas"
         value={formatNumber(kpis.totalCortesias)}
         sub={`${formatNumber(kpis.ticketTypesUnicos)} tipos de ticket distintos`}
       />
       <KpiCard
-        label="Cortesías asignadas"
-        value={formatNumber(kpis.cortesiasConRecipient)}
-        sub={`${formatNumber(porAsignar)} por asignar`}
-      />
-      <KpiCard
+        className="lg:col-span-2 lg:col-start-2 lg:row-start-2"
         label="Tasa de otorgamiento"
         value={formatPercent(tasaOtorgamiento)}
         sub={`${formatNumber(kpis.cortesiasConRecipient)} de ${formatNumber(kpis.totalCortesias)}`}
         delta={tasaOtorgamiento >= 0.5 ? "positive" : "negative"}
       />
       <KpiCard
+        className="lg:col-span-2 lg:col-start-3 lg:row-start-1"
+        label="Cortesías asignadas"
+        value={formatNumber(kpis.cortesiasConRecipient)}
+        sub={`${formatNumber(porAsignar)} por asignar`}
+      />
+      <KpiCard
+        className="lg:col-span-2 lg:col-start-4 lg:row-start-2"
+        label="Tasa de canje"
+        value={formatPercent(kpis.tasaCanje)}
+        sub={`${formatNumber(kpis.totalCanjeadas)} de ${formatNumber(kpis.cortesiasConRecipient)}`}
+        delta={kpis.tasaCanje >= 0.5 ? "positive" : "negative"}
+      />
+      <KpiCard
+        className="lg:col-span-2 lg:col-start-5 lg:row-start-1"
         label="Cortesías canjeadas"
         value={formatNumber(kpis.totalCanjeadas)}
         sub={`${formatNumber(noCanjeadasOtorgadas)} aún sin canjear`}
         delta="positive"
       />
       <KpiCard
-        label="Tasa de canje"
-        value={formatPercent(kpis.tasaCanje)}
-        sub={`${formatNumber(kpis.totalCanjeadas)} de ${formatNumber(kpis.cortesiasConRecipient)}`}
-        delta={kpis.tasaCanje >= 0.5 ? "positive" : "negative"}
+        className="lg:col-span-2 lg:col-start-6 lg:row-start-2"
+        label="Tasa de asistencia"
+        value={formatPercent(kpis.tasaAsistencia)}
+        sub={`${formatNumber(kpis.totalValidadas)} de ${formatNumber(kpis.totalCanjeadas)}`}
+        delta={kpis.tasaAsistencia >= 0.5 ? "positive" : "negative"}
+      />
+      <KpiCard
+        className="lg:col-span-2 lg:col-start-7 lg:row-start-1"
+        label="Cortesías validadas"
+        value={formatNumber(kpis.totalValidadas)}
+        sub={`${formatNumber(canjeadasSinValidar)} no asistieron`}
+        delta="positive"
       />
     </section>
   );
@@ -339,11 +364,14 @@ function KpiCard({
   value,
   sub,
   delta,
+  className = "",
 }: {
   label: string;
   value: string;
   sub: string;
   delta?: "positive" | "negative" | "neutral";
+  /** Ubicación en la grilla del padre. */
+  className?: string;
 }) {
   const dotBg =
     delta === "positive"
@@ -352,7 +380,9 @@ function KpiCard({
         ? "bg-[#ED75A0]"
         : "bg-[#999999]";
   return (
-    <article className="flex flex-col gap-2 rounded-lg border border-[#E5E5E5] bg-white p-6">
+    <article
+      className={`flex flex-col gap-2 rounded-lg border border-[#E5E5E5] bg-white p-6 ${className}`}
+    >
       <div className="font-sans text-xs text-[#666666]">{label}</div>
       <div className="mt-2 truncate font-display text-4xl font-bold leading-none tracking-tight text-[#333333]">
         {value}

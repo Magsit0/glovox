@@ -31,6 +31,10 @@ export type FreesKpis = {
   totalCanjeadas: number;
   totalNoCanjeadas: number;
   tasaCanje: number;
+  /** Canjeadas con al menos un ticket escaneado en la entrada (asistentes). */
+  totalValidadas: number;
+  /** validadas / canjeadas */
+  tasaAsistencia: number;
   cortesiasConRecipient: number;
   cortesiasConCategory: number;
   ticketTypesUnicos: number;
@@ -147,6 +151,8 @@ export type FreesEventOption = {
 /**
  * Cortesia "canjeada" = existe al menos un ticket en glovox.tickets cuyo
  * CodigoPromocion coincide con los últimos 8 chars del sellerLink.
+ * Cortesia "validada" = canjeada y al menos uno de esos tickets fue escaneado
+ * en la entrada (EsQuemado).
  */
 const JOIN_CTE = `
   WITH cortesias_dedup AS (
@@ -189,6 +195,7 @@ const JOIN_CTE = `
       cb.sellerLink,
       cb.promo,
       COUNT(t.CodigoPromocion) > 0 AS canjeada,
+      LOGICAL_OR(IFNULL(t.EsQuemado, FALSE)) IS TRUE AS validada,
       ANY_VALUE(t.NombreNominado)   AS nombreNominado,
       ANY_VALUE(t.RutNominado)      AS rutNominado,
       MIN(t.HoraQuemado)            AS horaQuemado
@@ -272,6 +279,7 @@ async function fetchKpis(eventoId?: string): Promise<FreesKpis> {
       COUNT(*)                                                AS totalCortesias,
       COUNTIF(canjeada)                                       AS totalCanjeadas,
       COUNTIF(NOT canjeada)                                   AS totalNoCanjeadas,
+      COUNTIF(validada)                                       AS totalValidadas,
       COUNTIF(recipient IS NOT NULL AND recipient != '')      AS cortesiasConRecipient,
       COUNTIF(category IS NOT NULL AND category != '')        AS cortesiasConCategory,
       COUNT(DISTINCT ticketType)                              AS ticketTypesUnicos
@@ -282,11 +290,14 @@ async function fetchKpis(eventoId?: string): Promise<FreesKpis> {
   const total = n(r.totalCortesias);
   const canj = n(r.totalCanjeadas);
   const asignadas = n(r.cortesiasConRecipient);
+  const validadas = n(r.totalValidadas);
   return {
     totalCortesias: total,
     totalCanjeadas: canj,
     totalNoCanjeadas: n(r.totalNoCanjeadas),
     tasaCanje: asignadas ? canj / asignadas : 0,
+    totalValidadas: validadas,
+    tasaAsistencia: canj ? validadas / canj : 0,
     cortesiasConRecipient: asignadas,
     cortesiasConCategory: n(r.cortesiasConCategory),
     ticketTypesUnicos: n(r.ticketTypesUnicos),
