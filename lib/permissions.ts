@@ -67,10 +67,12 @@ export function getUserPermissions(email: string): DashboardPermissions {
  * explícito (ni en DASHBOARD_PERMISSIONS ni en user_dashboard_access). El
  * proxy, el check de cada page y el filtro de tiles de la home pasan
  * todos por canAccessPath, así que basta con listarlos acá.
+ *
+ * Vacío a propósito: un público lo ve toda cuenta logueada, también las
+ * externas (clientes, inversionistas). /reportes/grid-kiki-jw lo fue hasta
+ * dic-2026; ahora se da por grant como cualquier otro dashboard.
  */
-export const PUBLIC_DASHBOARD_PATHS: readonly string[] = [
-  "/reportes/grid-kiki-jw",
-];
+export const PUBLIC_DASHBOARD_PATHS: readonly string[] = [];
 
 /**
  * Returns true if the given permissions grant access to a pathname.

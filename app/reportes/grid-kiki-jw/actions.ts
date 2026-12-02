@@ -2,6 +2,7 @@
 
 import { auth } from "@/lib/auth";
 import { getDriveClient } from "@/lib/google-drive";
+import { canAccessPath } from "@/lib/permissions";
 import { getGridKikiReporte } from "@/lib/reports/grid-kiki-jw";
 
 const fmtCLP = (v: number) =>
@@ -124,6 +125,9 @@ export async function exportarGoogleDoc(): Promise<ExportarDocResult> {
   const session = await auth();
   const email = session?.user?.email;
   if (!email) return { ok: false, error: "Debes iniciar sesión de nuevo." };
+  if (!canAccessPath(session.user.permissions ?? [], "/reportes/grid-kiki-jw")) {
+    return { ok: false, error: "No tienes acceso a este reporte." };
+  }
 
   try {
     const reporte = await getGridKikiReporte();
