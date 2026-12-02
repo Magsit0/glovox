@@ -33,6 +33,17 @@ import {
 } from "@/lib/unabase/formatting";
 import type { NegocioRow } from "@/lib/unabase/types";
 
+/**
+ * Sección "Venta vs facturación" (antes "Devengo vs caja", 2-dic-2026).
+ *
+ * Mostraba cobrado, por cobrar, DSO y antigüedad del saldo por cobrar, pero
+ * Unabase no entrega la cobranza: `venta_por_cobrar` llega en 0 en TODOS los
+ * negocios y `venta_cobrada` solo en unos pocos (2023: 4 de 179; 2024: 1 de
+ * 129). La sección decía "Por cobrar $0" en verde y un DSO de 0 días. Ahora
+ * muestra solo lo que el dato sostiene: cuánto de la venta ya se facturó, cuánto
+ * falta y hace cuánto se realizó lo que falta facturar.
+ */
+
 interface Props {
   finRows: FinBusiness[];
   negociosRows: NegocioRow[];
@@ -41,18 +52,19 @@ interface Props {
   grain: PeriodGrain;
 }
 
-interface CobranzaNegocio {
+interface FacturacionNegocio {
   n: NegocioRow;
   ts: number;
   usaFallback: boolean;
   venta: number;
   facturado: number;
-  cobrado: number;
-  porCobrar: number;
+  /** Lo que falta facturar del negocio (nunca negativo: un negocio facturado
+   *  de más no descuenta lo que les falta a otros). */
   porFacturar: number;
 }
 
 const DAY_MS = 86_400_000;
+const TITULO = "Venta vs facturación";
 
 const formatShortDate = (ts: number): string =>
   Number.isFinite(ts)
@@ -62,6 +74,13 @@ const formatShortDate = (ts: number): string =>
         year: "numeric",
       })
     : "Sin fecha";
+
+/** Mismo criterio que "Estado de cierre": hacia abajo, nunca 100% si falta algo. */
+function pctTexto(pct: number): string {
+  if (pct >= 1) return "100%";
+  if (pct > 0 && pct < 0.01) return "<1%";
+  return `${Math.floor(pct * 100)}%`;
+}
 
 export default function DevengoCajaSection({
   finRows,
@@ -73,25 +92,25 @@ export default function DevengoCajaSection({
   // Referencia "hoy" fija por montaje (regla de pureza de render): la
   // antigüedad no necesita refrescarse en vivo dentro de la sesión.
   const [now] = useState(() => Date.now());
-  const scoped = useMemo<CobranzaNegocio[]>(() => {
+  const scoped = useMemo<FacturacionNegocio[]>(() => {
     // Mismo universo que el resto de la pestaña: los negocio_id de las filas
-    // filtradas (eventos con presupuesto). El detalle de cobranza sale del
+    // filtradas (eventos con presupuesto). Venta y facturación salen del
     // maestro de negocios.
     const ids = new Set<string>();
     finRows.forEach(({ b }) => b.negocioIds.forEach((id) => ids.add(id)));
     return negociosRows
       .filter((n) => ids.has(n.id))
       .map((n) => {
-        const ff = resolveFechaFinanciera(n.fecha_realizacion, n.fecha_asignacion);
+        const ff = resolveFechaFinanciera(n.fecha_evento || n.fecha_realizacion, n.fecha_asignacion);
+        const venta = parseNumber(n.total_neto);
+        const facturado = parseNumber(n.total_facturado);
         return {
           n,
           ts: ff.ts,
           usaFallback: ff.usaFallback,
-          venta: parseNumber(n.total_neto),
-          facturado: parseNumber(n.total_facturado),
-          cobrado: parseNumber(n.total_cobrado),
-          porCobrar: parseNumber(n.total_por_cobrar),
-          porFacturar: parseNumber(n.total_por_facturar),
+          venta,
+          facturado,
+          porFacturar: Math.max(0, venta - facturado),
         };
       });
   }, [finRows, negociosRows]);
@@ -99,29 +118,33 @@ export default function DevengoCajaSection({
   const totals = useMemo(
     () =>
       scoped.reduce(
-        (acc, r) => ({
-          venta: acc.venta + r.venta,
-          facturado: acc.facturado + r.facturado,
-          cobrado: acc.cobrado + r.cobrado,
-          porCobrar: acc.porCobrar + r.porCobrar,
-          porFacturar: acc.porFacturar + r.porFacturar,
-        }),
-        { venta: 0, facturado: 0, cobrado: 0, porCobrar: 0, porFacturar: 0 },
+        (acc, r) => {
+          // Mismo corte que el tramo "Más de 90 días" de la antigüedad.
+          const atrasado =
+            r.porFacturar > 0 &&
+            Number.isFinite(r.ts) &&
+            Math.floor((now - r.ts) / DAY_MS) > 90;
+          return {
+            venta: acc.venta + r.venta,
+            facturado: acc.facturado + r.facturado,
+            porFacturar: acc.porFacturar + r.porFacturar,
+            conSaldo: acc.conSaldo + (r.porFacturar > 0 ? 1 : 0),
+            atrasado: acc.atrasado + (atrasado ? r.porFacturar : 0),
+            atrasadoN: acc.atrasadoN + (atrasado ? 1 : 0),
+          };
+        },
+        { venta: 0, facturado: 0, porFacturar: 0, conSaldo: 0, atrasado: 0, atrasadoN: 0 },
       ),
-    [scoped],
+    [scoped, now],
   );
 
   const serie = useMemo(() => {
-    const map = new Map<
-      string,
-      { cobrado: number; porCobrar: number; porFacturar: number; venta: number }
-    >();
+    const map = new Map<string, { facturado: number; porFacturar: number; venta: number }>();
     scoped.forEach((r) => {
       if (!Number.isFinite(r.ts)) return;
       const key = periodKeyFromTs(r.ts, grain);
-      const curr = map.get(key) ?? { cobrado: 0, porCobrar: 0, porFacturar: 0, venta: 0 };
-      curr.cobrado += r.cobrado;
-      curr.porCobrar += r.porCobrar;
+      const curr = map.get(key) ?? { facturado: 0, porFacturar: 0, venta: 0 };
+      curr.facturado += r.facturado;
       curr.porFacturar += r.porFacturar;
       curr.venta += r.venta;
       map.set(key, curr);
@@ -146,14 +169,14 @@ export default function DevengoCajaSection({
       b.negocios += 1;
     };
     scoped.forEach((r) => {
-      if (r.porCobrar <= 0) return;
-      if (!Number.isFinite(r.ts)) return add("sinFecha", r.porCobrar);
-      if (r.ts > now) return add("futuro", r.porCobrar);
+      if (r.porFacturar <= 0) return;
+      if (!Number.isFinite(r.ts)) return add("sinFecha", r.porFacturar);
+      if (r.ts > now) return add("futuro", r.porFacturar);
       const days = Math.floor((now - r.ts) / DAY_MS);
-      if (days <= 30) return add("b30", r.porCobrar);
-      if (days <= 60) return add("b60", r.porCobrar);
-      if (days <= 90) return add("b90", r.porCobrar);
-      return add("b90p", r.porCobrar);
+      if (days <= 30) return add("b30", r.porFacturar);
+      if (days <= 60) return add("b60", r.porFacturar);
+      if (days <= 90) return add("b90", r.porFacturar);
+      return add("b90p", r.porFacturar);
     });
     return buckets.filter((b) => b.negocios > 0);
   }, [scoped, now]);
@@ -161,15 +184,15 @@ export default function DevengoCajaSection({
   const top = useMemo(
     () =>
       [...scoped]
-        .filter((r) => r.porCobrar > 0)
-        .sort((a, b) => b.porCobrar - a.porCobrar)
+        .filter((r) => r.porFacturar > 0)
+        .sort((a, b) => b.porFacturar - a.porFacturar)
         .slice(0, 10),
     [scoped],
   );
 
   if (negociosError) {
     return (
-      <Panel title="Devengo vs caja">
+      <Panel title={TITULO}>
         <div className="flex items-start gap-3 rounded-lg border border-[#ED75A0] bg-white p-4">
           <span className="mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full bg-[#ED75A0]" />
           <p className="flex-1 font-sans text-sm text-[#333333]">{negociosError}</p>
@@ -180,7 +203,7 @@ export default function DevengoCajaSection({
 
   if (negociosLoading) {
     return (
-      <Panel title="Devengo vs caja">
+      <Panel title={TITULO}>
         <div className="flex flex-col gap-3">
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="h-10 animate-pulse rounded-lg bg-[#F0F0F0]" />
@@ -192,7 +215,7 @@ export default function DevengoCajaSection({
 
   if (!scoped.length) {
     return (
-      <Panel title="Devengo vs caja">
+      <Panel title={TITULO}>
         <div className="flex h-64 flex-col items-center justify-center gap-2 font-sans text-sm text-[#999999]">
           <Inbox className="h-6 w-6" />
           Sin negocios en el alcance filtrado
@@ -202,8 +225,6 @@ export default function DevengoCajaSection({
   }
 
   const pctFacturado = totals.venta ? totals.facturado / totals.venta : 0;
-  const pctCobrado = totals.facturado ? totals.cobrado / totals.facturado : 0;
-  const dso = totals.venta > 0 ? Math.round((totals.porCobrar / totals.venta) * 365) : null;
   const maxAging = Math.max(...aging.map((b) => b.monto), 1);
 
   const kpis = [
@@ -216,20 +237,26 @@ export default function DevengoCajaSection({
     {
       label: "Facturado",
       value: compactCurrency(totals.facturado),
-      sub: `${(pctFacturado * 100).toFixed(1)}% de la venta`,
+      sub: `${pctTexto(pctFacturado)} de la venta`,
       dot: pctFacturado >= 0.8 ? "#B1D750" : "#F6C544",
     },
     {
-      label: "Cobrado",
-      value: compactCurrency(totals.cobrado),
-      sub: `${(pctCobrado * 100).toFixed(1)}% de lo facturado`,
-      dot: pctCobrado >= 0.8 ? "#B1D750" : "#F6C544",
+      label: "Por facturar",
+      value: compactCurrency(totals.porFacturar),
+      sub:
+        totals.conSaldo > 0
+          ? `${formatNumber(totals.conSaldo)} negocios con saldo`
+          : "Todo facturado",
+      dot: totals.porFacturar > 0 ? "#F6C544" : "#B1D750",
     },
     {
-      label: "Por cobrar",
-      value: compactCurrency(totals.porCobrar),
-      sub: dso === null ? "—" : `DSO ~${formatNumber(dso)} días`,
-      dot: totals.porCobrar > 0 ? "#ED75A0" : "#B1D750",
+      label: "Sin facturar hace más de 90 días",
+      value: compactCurrency(totals.atrasado),
+      sub:
+        totals.atrasadoN > 0
+          ? `${formatNumber(totals.atrasadoN)} negocios ya realizados`
+          : "Nada atrasado",
+      dot: totals.atrasado > 0 ? "#ED75A0" : "#B1D750",
     },
   ];
 
@@ -259,8 +286,8 @@ export default function DevengoCajaSection({
       </section>
 
       <Panel
-        title="Devengo vs caja por período"
-        subtitle="La utilidad no es caja: cuánto de la venta de cada período ya se cobró, cuánto está facturado sin cobrar y cuánto falta por facturar"
+        title="Venta vs facturación por período"
+        subtitle="Cuánto de la venta de cada período ya está facturado y cuánto falta por facturar"
       >
         <ResponsiveContainer width="100%" height={320}>
           <ComposedChart
@@ -298,19 +325,10 @@ export default function DevengoCajaSection({
             />
             <Legend {...legendProps} />
             <Bar
-              dataKey="cobrado"
-              name="Cobrado"
-              stackId="caja"
+              dataKey="facturado"
+              name="Facturado"
+              stackId="venta"
               fill={BRAND.green}
-              isAnimationActive
-              animationDuration={400}
-              animationEasing="ease-out"
-            />
-            <Bar
-              dataKey="porCobrar"
-              name="Por cobrar"
-              stackId="caja"
-              fill={BRAND.yellow}
               isAnimationActive
               animationDuration={400}
               animationEasing="ease-out"
@@ -318,8 +336,8 @@ export default function DevengoCajaSection({
             <Bar
               dataKey="porFacturar"
               name="Por facturar"
-              stackId="caja"
-              fill={BRAND.teal}
+              stackId="venta"
+              fill={BRAND.yellow}
               radius={[4, 4, 0, 0]}
               isAnimationActive
               animationDuration={400}
@@ -341,55 +359,61 @@ export default function DevengoCajaSection({
           </ComposedChart>
         </ResponsiveContainer>
         <p className="font-sans text-xs text-[#999999]">
-          Montos netos del maestro de negocios. Si la línea de venta no coincide
-          con la barra apilada, hay diferencias entre venta contratada y el
-          ciclo facturación/cobro de ese período.
+          Montos netos del maestro de negocios. Si la barra pasa la línea de venta,
+          hay negocios facturados por sobre su venta neta en ese período. La
+          cobranza (cobrado y por cobrar) no se muestra porque Unabase no la
+          entrega completa.
         </p>
       </Panel>
 
       <Panel
-        title="Antigüedad del saldo por cobrar"
+        title="Antigüedad de lo por facturar"
         subtitle="Días desde la fecha de realización del negocio hasta hoy"
       >
-        <div className="flex flex-col gap-3">
-          {aging.map((b) => (
-            <div key={b.key} className="flex items-center gap-3">
-              <div className="w-36 shrink-0 font-sans text-xs text-[#666666]">{b.label}</div>
-              <div className="h-6 flex-1 overflow-hidden rounded-md bg-[#FAFAFA]">
-                <div
-                  className="h-full rounded-md"
-                  style={{
-                    width: `${Math.max(2, (b.monto / maxAging) * 100)}%`,
-                    background: b.color,
-                  }}
-                />
+        {aging.length ? (
+          <div className="flex flex-col gap-3">
+            {aging.map((b) => (
+              <div key={b.key} className="flex items-center gap-3">
+                <div className="w-36 shrink-0 font-sans text-xs text-[#666666]">{b.label}</div>
+                <div className="h-6 flex-1 overflow-hidden rounded-md bg-[#FAFAFA]">
+                  <div
+                    className="h-full rounded-md"
+                    style={{
+                      width: `${Math.max(2, (b.monto / maxAging) * 100)}%`,
+                      background: b.color,
+                    }}
+                  />
+                </div>
+                <div className="w-28 shrink-0 text-right font-sans text-sm font-medium tabular-nums text-[#333333]">
+                  {compactCurrency(b.monto)}
+                </div>
+                <div className="w-24 shrink-0 text-right font-sans text-xs tabular-nums text-[#999999]">
+                  {formatNumber(b.negocios)} neg.
+                </div>
               </div>
-              <div className="w-28 shrink-0 text-right font-sans text-sm font-medium tabular-nums text-[#333333]">
-                {compactCurrency(b.monto)}
-              </div>
-              <div className="w-24 shrink-0 text-right font-sans text-xs tabular-nums text-[#999999]">
-                {formatNumber(b.negocios)} neg.
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        ) : (
+          <p className="py-8 text-center font-sans text-sm text-[#999999]">
+            Todo lo vendido en el alcance filtrado está facturado
+          </p>
+        )}
       </Panel>
 
       <Panel
-        title="Mayores saldos por cobrar"
-        subtitle="Top 10 negocios del alcance con saldo pendiente de cobro"
+        title="Mayores montos por facturar"
+        subtitle="Top 10 negocios del alcance con venta pendiente de facturar"
       >
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] border-collapse">
+          <table className="w-full min-w-[680px] border-collapse">
             <thead>
               <tr className="border-b border-[#E5E5E5] bg-[#FAFAFA]">
                 <th className="px-4 py-3 text-left font-sans text-xs font-medium text-[#666666]">Negocio</th>
                 <th className="px-4 py-3 text-left font-sans text-xs font-medium text-[#666666]">Realización</th>
                 <th className="px-4 py-3 text-right font-sans text-xs font-medium text-[#666666]">Venta neta</th>
                 <th className="px-4 py-3 text-right font-sans text-xs font-medium text-[#666666]">Facturado</th>
-                <th className="px-4 py-3 text-right font-sans text-xs font-medium text-[#666666]">Cobrado</th>
-                <th className="px-4 py-3 text-right font-sans text-xs font-medium text-[#666666]">Por cobrar</th>
-                <th className="px-4 py-3 text-right font-sans text-xs font-medium text-[#666666]">% cobrado</th>
+                <th className="px-4 py-3 text-right font-sans text-xs font-medium text-[#666666]">Por facturar</th>
+                <th className="px-4 py-3 text-right font-sans text-xs font-medium text-[#666666]">% facturado</th>
                 <th className="px-4 py-3 text-right font-sans text-xs font-medium text-[#666666]">Días</th>
               </tr>
             </thead>
@@ -398,7 +422,7 @@ export default function DevengoCajaSection({
                 const dias = Number.isFinite(r.ts)
                   ? Math.max(0, Math.floor((now - r.ts) / DAY_MS))
                   : null;
-                const pct = r.facturado ? r.cobrado / r.facturado : null;
+                const pct = r.venta ? r.facturado / r.venta : null;
                 return (
                   <tr
                     key={r.n.id}
@@ -424,14 +448,11 @@ export default function DevengoCajaSection({
                     <td className="px-4 py-3 text-right font-sans text-sm tabular-nums text-[#333333]">
                       {formatCurrency(r.facturado)}
                     </td>
-                    <td className="px-4 py-3 text-right font-sans text-sm tabular-nums text-[#333333]">
-                      {formatCurrency(r.cobrado)}
-                    </td>
                     <td className="px-4 py-3 text-right font-sans text-sm font-medium tabular-nums text-[#333333]">
-                      {formatCurrency(r.porCobrar)}
+                      {formatCurrency(r.porFacturar)}
                     </td>
                     <td className="px-4 py-3 text-right font-sans text-sm tabular-nums text-[#333333]">
-                      {pct === null ? "—" : `${(pct * 100).toFixed(1)}%`}
+                      {pct === null ? "—" : pctTexto(pct)}
                     </td>
                     <td className="px-4 py-3 text-right font-sans text-sm tabular-nums text-[#333333]">
                       {dias === null ? "—" : formatNumber(dias)}
@@ -442,20 +463,16 @@ export default function DevengoCajaSection({
               {!top.length && (
                 <tr>
                   <td
-                    colSpan={8}
+                    colSpan={7}
                     className="px-4 py-12 text-center font-sans text-sm text-[#999999]"
                   >
-                    Sin saldos por cobrar en el alcance filtrado
+                    Sin montos por facturar en el alcance filtrado
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
-        <p className="font-sans text-xs text-[#999999]">
-          DSO proxy = saldo por cobrar × 365 / venta neta del alcance visible
-          (fórmula de días en cuentas por cobrar aplicada al universo filtrado).
-        </p>
       </Panel>
     </div>
   );

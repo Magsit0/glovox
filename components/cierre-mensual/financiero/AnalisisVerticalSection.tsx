@@ -23,6 +23,8 @@ interface Props {
   finRows: FinBusiness[];
   expenseRows: ExpenseRow[];
   estructura: EstructuraState;
+  /** "Estructura asignada" cuando hay filtro activo (viene repartida). */
+  etiquetaEstructura: string;
   grain: PeriodGrain;
 }
 
@@ -40,6 +42,7 @@ export default function AnalisisVerticalSection({
   finRows,
   expenseRows,
   estructura,
+  etiquetaEstructura,
   grain,
 }: Props) {
   const [cut, setCut] = useState<Cut>("periodo");
@@ -293,7 +296,7 @@ export default function AnalisisVerticalSection({
             {showEstructura && (
               <>
                 <SummaryPctRow
-                  label="Gasto de estructura GLOVOX"
+                  label={etiquetaEstructura}
                   cols={cols}
                   get={(c) => pct(estructuraByCol.get(c) ?? 0, ingresoByCol.get(c) ?? 0)}
                   total={pct(estructuraTotal, ingresoTotal)}

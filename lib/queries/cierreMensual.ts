@@ -12,18 +12,37 @@ const CATEGORIA_EVENTO = `\`${P}.glovox.categoriaEvento\``;
 const CIERRE_EVENTOS = `\`${P}.ticketsAndAABB.cierreEventos\``;
 const GASTOS = `\`${P}.marts.finanzas_gastos\``;
 
-export type MontoMode = "neto" | "bruto";
+// Todo el dashboard va en NETO (sin IVA) desde el 2-dic-2026: venta neta,
+// facturado, gasto real y presupuestado. Antes había un switch neto/bruto
+// que solo cambiaba el ingreso y dejaba el gasto en neto (márgenes mezclados).
 
-/** Columna de ingreso neto/bruto (switch de montos). Mapa fijo: NUNCA interpolar
- *  input del usuario. Solo afecta ingreso_total_neto: `ingreso` (facturado) es
- *  una etapa del ciclo sin par bruto en el maestro, y el gasto del presupuesto
- *  es neto por diseño. */
-const INGRESO_COL: Record<MontoMode, string> = {
-  neto: "venta_neta",
-  bruto: "venta_bruta",
-};
+/**
+ * Negocios que Unabase usa para movimientos fuera del estado de resultados: IVA,
+ * créditos, retiros de socios y préstamos. No son ingreso ni gasto operativo.
+ * Hasta 2022 van en el área "PRESUPUESTOS NO INCLUIDOS EN EERR"; desde 2023
+ * vienen sin área, por eso también se reconocen por el nombre.
+ */
+const fueraDeEerr = (alias: string) => `(
+    IFNULL(${alias}area_negocio, '') = 'PRESUPUESTOS NO INCLUIDOS EN EERR'
+    OR REGEXP_CONTAINS(
+      UPPER(TRIM(IFNULL(${alias}referencia, ''))),
+      r'^(IVA|CREDITOS GLOVOX|RETIROS GLOVOX|PRESTAMOS)( 20[0-9]{2})?$'
+    )
+  )`;
 
-export const cierreMensualSql = (monto: MontoMode) => `
+/**
+ * Venta ficticia (2-dic-2026): las bolsas anuales "GASTOS OFICINA 20XX"
+ * (2018–2025) traen $139,1 M de venta neta cada año, sin cliente y sin una
+ * sola factura. No es ingreso: se lleva a 0 en este dashboard. Su gasto sí
+ * cuenta. Recibe las columnas ya calificadas (referencia y venta facturada).
+ */
+const ventaFicticia = (referencia: string, facturado: string) => `(
+    REGEXP_CONTAINS(UPPER(TRIM(IFNULL(${referencia}, ''))), r'^GASTOS OFICINA 20[0-9]{2}$')
+    AND IFNULL(${facturado}, 0) = 0
+  )`;
+const FICTICIA_N = ventaFicticia("n.referencia", "n.venta_facturada");
+
+export const CIERRE_MENSUAL_SQL = `
   WITH cat AS (
     SELECT
       EventoID,
@@ -59,11 +78,21 @@ export const cierreMensualSql = (monto: MontoMode) => `
     n.estado,
     n.estadonv,
     n.cliente AS clientePrincipal,
-    n.${INGRESO_COL[monto]} AS ingreso_total_neto,
+    IF(${FICTICIA_N}, 0, n.venta_neta) AS ingreso_total_neto,
     n.venta_facturada AS ingreso,
     n.venta_facturada AS ingresoAPI,
+    -- Estado de cierre (maestro, por negocio): alimenta la franja "Estado de cierre".
+    n.compras_cerradas AS comprasCerradas,
+    n.gasto_real AS gastoRealMaestro,
+    n.gasto_por_justificar AS gastoPorJustificar,
+    -- Venta neta y facturada del maestro (netas), para el avance de facturación.
+    IF(${FICTICIA_N}, 0, n.venta_neta) AS ventaNetaMaestro,
+    n.venta_facturada AS facturadoMaestro,
     n.fecha_realizacion AS fechaNegocio,
     n.fecha_asignacion AS fechaAsignacion,
+    -- Fecha real del evento (= glovox.categoriaEvento.Fecha). Manda sobre las
+    -- otras dos en la "fecha del negocio" (lib/unabase/dates.ts).
+    n.fecha_evento AS fechaEvento,
     cat.EventoID AS EventoID,
     cat.CategoriaEvento AS CategoriaEvento,
     cat.CategoriaEvento2 AS CategoriaEvento2,
@@ -80,10 +109,12 @@ export const cierreMensualSql = (monto: MontoMode) => `
   WHERE LOWER(n.estadonv) <> 'nulo'
     AND LOWER(n.estado) <> 'cotizacion'
     AND NOT n.es_interno_glovox
+    AND NOT ${fueraDeEerr("n.")}
 `;
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
-const cache = new Map<MontoMode, { data: RawRow[]; timestamp: number }>();
+let cache: { data: RawRow[]; timestamp: number } | null = null;
+let enVuelo: Promise<RawRow[]> | null = null;
 
 function serializeRow(row: Record<string, unknown>): RawRow {
   const obj: RawRow = {};
@@ -113,10 +144,10 @@ export interface CierreMensualResult {
 }
 
 export async function getCierreMensualRows(
-  { timeoutMs = 22_000, monto = "neto" }: { timeoutMs?: number; monto?: MontoMode } = {},
+  { timeoutMs = 22_000 }: { timeoutMs?: number } = {},
 ): Promise<CierreMensualResult> {
   const now = Date.now();
-  const cached = cache.get(monto);
+  const cached = cache;
   if (cached && now - cached.timestamp < CACHE_TTL_MS) {
     return {
       rows: cached.data,
@@ -125,23 +156,43 @@ export async function getCierreMensualRows(
     };
   }
 
-  const queryPromise = query<Record<string, unknown>>(cierreMensualSql(monto));
-  const timeoutPromise = new Promise<never>((_, reject) =>
-    setTimeout(
-      () => reject(new Error(`BigQuery tardó demasiado (>${Math.floor(timeoutMs / 1000)}s). Intentá de nuevo.`)),
+  // La consulta ronda los 17 s (dic-2026). Si pasa el timeout la respuesta
+  // falla, pero la consulta sigue y su resultado queda en caché: el
+  // "Reintentar" siguiente ya no espera a BigQuery. Una sola consulta en vuelo,
+  // para que los reintentos no la dupliquen.
+  let queryPromise = enVuelo;
+  if (!queryPromise) {
+    queryPromise = query<Record<string, unknown>>(CIERRE_MENSUAL_SQL)
+      .then((rawRows) => {
+        const clean = rawRows.map(serializeRow);
+        cache = { data: clean, timestamp: Date.now() };
+        return clean;
+      })
+      .finally(() => {
+        enVuelo = null;
+      });
+    enVuelo = queryPromise;
+    // Si nadie la espera (ganó el timeout) y falla, que no quede sin capturar.
+    queryPromise.catch(() => {});
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`BigQuery tardó demasiado (>${Math.floor(timeoutMs / 1000)}s). Intenta de nuevo.`)),
       timeoutMs,
-    ),
-  );
+    );
+  });
 
-  const rawRows = await Promise.race([queryPromise, timeoutPromise]);
-  const clean = rawRows.map(serializeRow);
-
-  cache.set(monto, { data: clean, timestamp: Date.now() });
-  return { rows: clean, cached: false, cacheAgeSeconds: 0 };
+  try {
+    const clean = await Promise.race([queryPromise, timeoutPromise]);
+    return { rows: clean, cached: false, cacheAgeSeconds: 0 };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function invalidateCierreMensualCache(): void {
-  cache.clear();
+  cache = null;
 }
 
 // Columnas de la vista alias-adas al shape legacy NegocioRow (nombres del
@@ -164,6 +215,7 @@ const NEGOCIOS_SELECT = `
     CAST(fecha_emision_oc_cliente AS STRING) AS fecha_emision_oc_cliente,
     CAST(fecha_asignacion AS STRING) AS fecha_asignacion,
     CAST(fecha_realizacion AS STRING) AS fecha_realizacion,
+    IFNULL(CAST(fecha_evento AS STRING), '') AS fecha_evento,
     CAST(fecha_cierre_negocio AS STRING) AS fecha_cierre_negocio,
     CAST(updated_at AS STRING) AS updated_at,
     venta_contratada AS total_venta,
@@ -178,11 +230,24 @@ const NEGOCIOS_SELECT = `
     gasto_justificado AS costo_total_justificado
   FROM ${NEGOCIOS}`;
 
+// La venta ficticia se anula sobre las columnas ya alias-adas: NEGOCIOS_SELECT
+// lo comparten /cierre-negocio y /admin/negocios, que muestran el maestro tal cual.
+const FICTICIA_NEG = ventaFicticia("referencia", "total_facturado");
+
 export const NEGOCIOS_SQL = `
-  ${NEGOCIOS_SELECT}
-  WHERE LOWER(estado) <> 'cotizacion'
-    AND LOWER(estadonv) <> 'nulo'
-    AND LOWER(area_negocio) <> 'glovox'
+  SELECT * REPLACE (
+    IF(${FICTICIA_NEG}, 0, total_venta) AS total_venta,
+    IF(${FICTICIA_NEG}, 0, total_neto) AS total_neto,
+    IF(${FICTICIA_NEG}, 0, total_nv) AS total_nv,
+    IF(${FICTICIA_NEG}, 0, total_por_facturar) AS total_por_facturar
+  )
+  FROM (
+    ${NEGOCIOS_SELECT}
+    WHERE LOWER(estado) <> 'cotizacion'
+      AND LOWER(estadonv) <> 'nulo'
+      AND LOWER(area_negocio) <> 'glovox'
+      AND NOT ${fueraDeEerr("")}
+  )
 `;
 
 const NEGOCIOS_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -209,7 +274,7 @@ export async function getNegociosRows(
   const queryPromise = query<Record<string, unknown>>(NEGOCIOS_SQL);
   const timeoutPromise = new Promise<never>((_, reject) =>
     setTimeout(
-      () => reject(new Error(`BigQuery tardó demasiado (>${Math.floor(timeoutMs / 1000)}s). Intentá de nuevo.`)),
+      () => reject(new Error(`BigQuery tardó demasiado (>${Math.floor(timeoutMs / 1000)}s). Intenta de nuevo.`)),
       timeoutMs,
     ),
   );
@@ -235,12 +300,13 @@ export async function getNegociosRows(
 export const ESTRUCTURA_SQL = `
   SELECT
     FORMAT_DATE('%Y-%m', fecha) AS mes,
+    IFNULL(categoria_oficial, 'SIN CLASIFICAR') AS categoria,
     SUM(IFNULL(gasto_neto, 0)) AS gasto
   FROM ${GASTOS}
   WHERE es_interno_glovox
     AND incluir_en_totales
     AND fecha IS NOT NULL
-  GROUP BY mes
+  GROUP BY mes, categoria
   ORDER BY mes
 `;
 
@@ -267,16 +333,26 @@ export async function getEstructuraMensual(
   const queryPromise = query<Record<string, unknown>>(ESTRUCTURA_SQL);
   const timeoutPromise = new Promise<never>((_, reject) =>
     setTimeout(
-      () => reject(new Error(`BigQuery tardó demasiado (>${Math.floor(timeoutMs / 1000)}s). Intentá de nuevo.`)),
+      () => reject(new Error(`BigQuery tardó demasiado (>${Math.floor(timeoutMs / 1000)}s). Intenta de nuevo.`)),
       timeoutMs,
     ),
   );
 
   const rawRows = await Promise.race([queryPromise, timeoutPromise]);
-  const clean: EstructuraMensualRow[] = rawRows.map((row) => {
+  // Una fila por mes con su total y el desglose por categoría. El desglose se
+  // cachea completo; el endpoint lo quita a quien no tiene acceso a /interno.
+  const porMes = new Map<string, EstructuraMensualRow>();
+  for (const row of rawRows) {
     const r = serializeRow(row);
-    return { mes: String(r.mes ?? ""), gasto: Number(r.gasto) || 0 };
-  });
+    const mes = String(r.mes ?? "");
+    const gasto = Number(r.gasto) || 0;
+    const m = porMes.get(mes) ?? { mes, gasto: 0, categorias: {} };
+    m.gasto += gasto;
+    const cat = String(r.categoria ?? "SIN CLASIFICAR");
+    m.categorias![cat] = (m.categorias![cat] ?? 0) + gasto;
+    porMes.set(mes, m);
+  }
+  const clean = [...porMes.values()].sort((a, b) => a.mes.localeCompare(b.mes));
 
   estructuraCache = { data: clean, timestamp: Date.now() };
   return { rows: clean, cached: false, cacheAgeSeconds: 0 };

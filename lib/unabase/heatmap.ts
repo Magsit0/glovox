@@ -15,7 +15,7 @@ export function getOrderedExpenseEventStats(rows: ExpenseRow[]): EventStat[] {
         eventName: row.nombre,
         nombreGlovox: row.nombreGlovox || row.nombre,
         estado: row.estado || "Sin dato",
-        fechaAsignacion: row.fechaAsignacion,
+        fecha: row.fecha,
         asistentes: row.asistentes || 0,
         gasto: 0,
         presupuesto: 0,
@@ -25,8 +25,8 @@ export function getOrderedExpenseEventStats(rows: ExpenseRow[]): EventStat[] {
     stat.gasto += row.gasto;
     stat.presupuesto += row.presupuesto;
     if (!stat.asistentes && row.asistentes > 0) stat.asistentes = row.asistentes;
-    if (stat.fechaAsignacion === "Sin dato" && row.fechaAsignacion !== "Sin dato") {
-      stat.fechaAsignacion = row.fechaAsignacion;
+    if (stat.fecha === "Sin dato" && row.fecha !== "Sin dato") {
+      stat.fecha = row.fecha;
     }
     if (stat.eventName === "Sin dato" && row.nombre !== "Sin dato") {
       stat.eventName = row.nombre;

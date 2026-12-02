@@ -100,7 +100,7 @@ export default function ExpenseSubcategoryMatrix() {
                     >
                       <div className="text-[#333333]">{truncateText(info?.eventName ?? ev, 24)}</div>
                       <div className="mt-0.5 font-sans text-[11px] font-normal text-[#999999]">
-                        {info?.fechaAsignacion} · {formatNumber(info?.asistentes ?? 0)} as.
+                        {info?.fecha} · {formatNumber(info?.asistentes ?? 0)} as.
                       </div>
                     </th>
                   );

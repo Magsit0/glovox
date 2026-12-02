@@ -8,8 +8,9 @@ export const dynamic = "force-dynamic";
 const RUTA = "/cierre-mensual";
 
 // Total mensual del gasto interno GLOVOX (estructura) para la pestaña
-// "Análisis financiero". Solo agregados por mes — sin categorías, proveedores
-// ni detalle: el dato fino (sueldos) es sensible y vive en /interno.
+// "Análisis financiero". A todos: solo el total por mes. El desglose por
+// categoría (incluye sueldos) va SOLO a quien tiene acceso a /interno, el mismo
+// criterio de /proveedor/documento. Nunca proveedores ni documentos.
 export async function GET() {
   // El proxy no revisa permisos en /api/*: esta ruta exige sesión y el mismo
   // grant del dashboard que la consume. Sin esto, cualquier usuario con sesión
@@ -24,7 +25,9 @@ export async function GET() {
 
   try {
     const { rows, cached, cacheAgeSeconds } = await getEstructuraMensual();
-    return NextResponse.json(rows, {
+    const verDesglose = canAccessPath(session.user.permissions ?? [], "/interno");
+    const body = verDesglose ? rows : rows.map(({ mes, gasto }) => ({ mes, gasto }));
+    return NextResponse.json(body, {
       headers: {
         "X-Cache": cached ? "HIT" : "MISS",
         "X-Cache-Age": String(cacheAgeSeconds),

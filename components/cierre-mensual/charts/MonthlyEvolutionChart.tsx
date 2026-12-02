@@ -38,7 +38,7 @@ export default function MonthlyEvolutionChart() {
   const data = useMemo(() => {
     const map = new Map<string, { ingreso: number; gasto: number; presupuesto: number }>();
     filteredRows.forEach((r) => {
-      const ym = parseDateToYM(r.fechaAsignacion);
+      const ym = parseDateToYM(r.fecha);
       if (!ym) return;
       const curr = map.get(ym) ?? { ingreso: 0, gasto: 0, presupuesto: 0 };
       curr.ingreso += r.ingreso;

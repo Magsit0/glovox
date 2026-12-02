@@ -14,6 +14,7 @@ import {
 import { BrutalTooltip } from "@/components/cierre-mensual/charts/ChartTooltip";
 import { axisTick, BRAND, gridProps, legendProps, SURFACE } from "@/lib/chart-colors";
 import { compactCurrency, formatCurrency } from "@/lib/unabase/formatting";
+import { fechaDeNegocioRow } from "@/lib/unabase/dates";
 import type { NegocioRow } from "@/lib/unabase/types";
 
 const MONTH_NAMES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
@@ -22,7 +23,10 @@ interface Props {
   rows: NegocioRow[];
   area: string;
   meta: number;
+  /** Año de la meta (por fecha del evento → realización → asignación). */
+  year: number;
 }
+
 
 function parseFechaToYearMonth(dateStr: string): { year: number; month: number } | null {
   if (!dateStr || dateStr === "00-00-00") return null;
@@ -37,11 +41,14 @@ function parseFechaToYearMonth(dateStr: string): { year: number; month: number }
   return null;
 }
 
-export default function NegociosAreaGoalChart({ rows, area, meta }: Props) {
-  const { chartData, totalFacturado, cumulativeActual, currentMonth } = useMemo(() => {
+export default function NegociosAreaGoalChart({ rows, area, meta, year }: Props) {
+  const { chartData, totalFacturado, cumulativeActual, currentMonth, cerrado } = useMemo(() => {
     const now = new Date();
-    const currentYear = now.getFullYear();
-    const currentMonth = now.getMonth();
+    // Último mes con dato: el mes en curso si es este año; diciembre si el año
+    // ya terminó; ninguno si todavía no empieza.
+    const cerrado = year < now.getFullYear();
+    const enCurso = year === now.getFullYear();
+    const currentMonth = enCurso ? now.getMonth() : cerrado ? 11 : -1;
 
     const monthlyIncome = new Array(12).fill(0);
     const monthlyFacturado = new Array(12).fill(0);
@@ -49,8 +56,8 @@ export default function NegociosAreaGoalChart({ rows, area, meta }: Props) {
 
     rows.forEach((row) => {
       if (row.area_negocio.toLowerCase() !== area.toLowerCase()) return;
-      const parsed = parseFechaToYearMonth(row.fecha_asignacion);
-      if (!parsed || parsed.year !== currentYear) return;
+      const parsed = parseFechaToYearMonth(fechaDeNegocioRow(row));
+      if (!parsed || parsed.year !== year) return;
       if (parsed.month < 0 || parsed.month > 11) return;
       monthlyIncome[parsed.month] += parseFloat(row.total_neto) || 0;
       monthlyFacturado[parsed.month] += parseFloat(row.total_facturado) || 0;
@@ -72,14 +79,14 @@ export default function NegociosAreaGoalChart({ rows, area, meta }: Props) {
     }, []);
 
     const chartData = MONTH_NAMES.map((name, i) => ({
-      label: `${name} ${String(currentYear).slice(2)}`,
+      label: `${name} ${String(year).slice(2)}`,
       acumulado: i <= currentMonth ? cumIncome[i] : null,
       facturado: i <= currentMonth ? cumFact[i] : null,
       meta: metaPerMonth * (i + 1),
     }));
 
-    return { chartData, totalFacturado, cumulativeActual, currentMonth };
-  }, [rows, area, meta]);
+    return { chartData, totalFacturado, cumulativeActual, currentMonth, cerrado };
+  }, [rows, area, meta, year]);
 
   const pct = meta > 0 ? (cumulativeActual / meta) * 100 : 0;
   const pacingPct = ((currentMonth + 1) / 12) * 100;
@@ -88,7 +95,7 @@ export default function NegociosAreaGoalChart({ rows, area, meta }: Props) {
       ? { dot: "bg-[#B1D750]", label: "En meta" }
       : pct >= pacingPct
         ? { dot: "bg-[#F6C544]", label: "En ritmo" }
-        : { dot: "bg-[#ED75A0]", label: "Atrasado" };
+        : { dot: "bg-[#ED75A0]", label: cerrado ? "Bajo meta" : "Atrasado" };
 
   return (
     <div className="flex flex-col gap-4">
@@ -182,7 +189,7 @@ export default function NegociosAreaGoalChart({ rows, area, meta }: Props) {
       </div>
 
       <div className="flex items-baseline justify-between gap-3 border-t border-[#E5E5E5] pt-4">
-        <span className="font-sans text-xs text-[#666666]">Total facturado año</span>
+        <span className="font-sans text-xs text-[#666666]">Total facturado {year}</span>
         <span className="font-display text-xl font-extrabold tracking-tight text-[#333333] tabular-nums">
           {formatCurrency(totalFacturado)}
         </span>

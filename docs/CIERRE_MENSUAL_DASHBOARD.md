@@ -18,7 +18,7 @@ El dashboard se divide en **4 pestañas principales** (definidas en la constante
 Muestra la salud financiera, metas y evolución centrada en el estado comercial de las áreas de negocio. Incluye filtro por rango de fecha (`useDateFilter`, contra `fecha_asignacion`) y un multiselect de área.
 *   **"Resultado por área de negocio"**: gráfico principal de resultados por área.
     *   *Componente:* `charts/NegociosAreaResultChart.tsx`
-*   **"Evolución de ingresos por área"**: evolución temporal de ingresos (toggle Por mes / Por año).
+*   **"Evolución de ingresos por área"**: evolución temporal de ingresos (toggle Por mes / Por año / Por temporada, julio a junio).
     *   *Componente:* `charts/NegociosAreaEvolutionChart.tsx`
 *   **Métricas de Metas (Grid de 4 paneles)**: avance contra metas anuales:
     *   *Producción de eventos propios* — meta $6.500M
@@ -60,14 +60,16 @@ Un drill-down específico y profundo en la estructura de costos.
 ### 🟩 Pestaña 4: "Análisis financiero" (componente `FinancieroTab`)
 Aplica el método de análisis de estados financieros (análisis vertical, estado de resultados y devengo vs caja) a la data de cierres. Carpeta: `components/cierre-mensual/financiero/`.
 
-**Regla temporal propia:** cada negocio se imputa al período de su **fecha de realización** (devengo); si falta, cae a la fecha de asignación (chip de advertencia). Helpers `resolveFechaFinanciera` y de períodos en `lib/unabase/dates.ts`. Toggle de granularidad Mes/Trimestre/Año compartido por las tres secciones.
+**Regla temporal propia:** cada negocio se imputa al período de su **fecha de realización** (devengo); si falta, cae a la fecha de asignación (chip de advertencia). Helpers `resolveFechaFinanciera` y de períodos en `lib/unabase/dates.ts`. Toggle de granularidad Mes/Trimestre/Año/Temporada compartido por las secciones; con Año o Temporada, "Comparar: completo / A la misma fecha" corta cada período en el último mes completo.
 
-*   **Estado de resultados** (KPIs + cascada + tabla por período): Ingresos → Gasto directo de eventos → Margen de contribución → **Gasto de estructura GLOVOX** → Resultado operacional.
+*   **Estado de resultados** (KPIs + cascada + tabla por período): Ingresos → Gasto directo de eventos → Margen de contribución → **Gasto de estructura GLOVOX** → Resultado operacional. Filas de variación contra el mismo período del año (o temporada) anterior.
     *   *Componente:* `financiero/EstadoResultadosSection.tsx`
+*   **Qué explica la diferencia** (solo Año o Temporada): ingresos y margen de un período contra el anterior por categoría de evento o área, con los negocios de cada grupo.
+    *   *Componente:* `financiero/DiferenciaPeriodosSection.tsx`
     *   *Estructura:* total mensual del gasto interno (scope de `/interno`), **solo agregado y en neto, sin desglose** (dato sensible). Query `getEstructuraMensual` en `lib/queries/cierreMensual.ts` → `app/api/cierre-mensual/estructura/route.ts` → `hooks/useEstructuraData.ts`.
 *   **Análisis vertical (% del ingreso)**: tabla common-size con heatmap; corte "Por período" / "Por área"; top-8 categorías de gasto + "Otras".
     *   *Componente:* `financiero/AnalisisVerticalSection.tsx`
-*   **Devengo vs caja**: KPIs de ciclo (venta/facturado/cobrado/por cobrar + DSO proxy), gráfico apilado por período, aging del saldo por cobrar y top-10 saldos con link al cierre del negocio. Usa `negociosRows` restringido al alcance filtrado (join por `negocioIds`).
+*   **Venta vs facturación** (antes "Devengo vs caja"; 2-dic-2026): KPIs venta / facturado / por facturar / sin facturar hace más de 90 días, gráfico apilado facturado vs por facturar por período, antigüedad de lo por facturar y top-10 montos por facturar con link al cierre del negocio. Sin cobranza: Unabase entrega `venta_por_cobrar` siempre en 0 y `venta_cobrada` casi vacía. Usa `negociosRows` restringido al alcance filtrado (join por `negocioIds`).
     *   *Componente:* `financiero/DevengoCajaSection.tsx`
 
 ---
@@ -76,6 +78,7 @@ Aplica el método de análisis de estados financieros (análisis vertical, estad
 
 *   **Filtros Globales de Negocios:** el sistema global de filtros (proyectos, estatus) se aloja en `components/cierre-mensual/filters/FilterBar.tsx` (apoyado en `MultiSelectFilter.tsx`). Se ubica en la parte superior y se aplica a las pestañas principales.
 *   **Filtro por Rango de Fechas (`useDateFilter`):** usado en la pestaña "Resumen por área", permite filtrar tablas y gráficos por `dateStart` y `dateEnd` comparando contra la `fecha_asignacion` del negocio.
+*   **Montos: solo netos (2-dic-2026).** No hay switch neto/bruto: la barra muestra el rótulo fijo "Montos · Netos, sin IVA" (`components/MontosNetos.tsx`). Venta, facturado, gasto real, presupuesto y estructura van sin IVA. Lo mismo en `/cierre-negocio`, donde lo único con IVA aparece rotulado "con IVA".
 
 > **Primitivas compartidas:** `filters/MultiSelectFilter.tsx` y `charts/ChartTooltip.tsx` viven bajo `components/cierre-mensual/` pero también los reutilizan los dashboards de **ticketing** y **frees**.
 

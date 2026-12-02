@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import { useFilters } from "@/components/cierre-mensual/context/DashboardContext";
 import { compactCurrency, formatCurrency } from "@/lib/unabase/formatting";
 import type { BusinessRow } from "@/lib/unabase/types";
@@ -112,6 +113,8 @@ function generateAlerts(rows: BusinessRow[]): Alert[] {
 export default function AlertsPanel() {
   const { filteredRows } = useFilters();
   const alerts = useMemo(() => generateAlerts(filteredRows), [filteredRows]);
+  // Cerradas por defecto: el contador avisa que hay alertas sin ocupar espacio.
+  const [open, setOpen] = useState(false);
 
   if (!alerts.length) return null;
 
@@ -125,8 +128,24 @@ export default function AlertsPanel() {
           <span className="h-1.5 w-1.5 rounded-full bg-[#ED75A0]" />
           {alerts.length}
         </span>
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-controls="alertas-lista"
+          className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-sans text-sm text-[#666666] transition-colors hover:bg-[#FAFAFA] hover:text-[#333333]"
+        >
+          {open ? "Ocultar" : "Mostrar"}
+          <ChevronDown
+            className={`h-4 w-4 transition-transform duration-150 ${open ? "rotate-180" : ""}`}
+          />
+        </button>
       </header>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div
+        id="alertas-lista"
+        hidden={!open}
+        className="grid grid-cols-1 gap-3 md:grid-cols-2"
+      >
         {alerts.map((a, i) => {
           const borderColor = a.severity === "critical" ? "border-[#ED75A0]" : "border-[#F6C544]";
           const dotColor = a.severity === "critical" ? "bg-[#ED75A0]" : "bg-[#F6C544]";

@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
 import { Calendar, X } from "lucide-react";
 import StandardMultiFilter, {
   type StandardFilterOption,
 } from "@/components/filters/StandardMultiFilter";
 import FilterConflictNotice from "@/components/filters/FilterConflictNotice";
-import MontoModeToggle from "@/components/MontoModeToggle";
-import { montoModeFrom } from "@/components/montoMode";
+import MontosNetos from "@/components/MontosNetos";
+import VistasRapidas from "@/components/marketing/VistasRapidas";
+import AreasRapidas from "@/components/cierre-mensual/filters/AreasRapidas";
+import type { EventoCategoria } from "@/lib/marketing/vistasRapidas";
 import {
   disponibles,
   enConflicto,
@@ -19,7 +20,7 @@ import {
 import { normalizarSeleccion } from "@/lib/filters/url";
 import { FILTER_DEFINITIONS } from "@/lib/unabase/constants";
 import { safeText } from "@/lib/unabase/formatting";
-import { parseDateFlexible } from "@/lib/unabase/dates";
+import { parseDateFlexible, pasaFiltroFecha } from "@/lib/unabase/dates";
 import { useDateFilter } from "@/components/cierre-mensual/context/DashboardContext";
 import type { BusinessRow } from "@/lib/unabase/types";
 
@@ -54,9 +55,6 @@ const LABELS: Record<string, string> = Object.fromEntries(
   FILTER_DEFINITIONS.map((def) => [def.name, def.label]),
 );
 
-/** Temporada con la que abre el dashboard (si existe en los datos). */
-const CATEGORIA_EVENTO_DEFAULT = "Piknic 25-26";
-
 /** Selección vacía compartida (= "Todos"); nadie la muta. */
 const EMPTY: Set<string> = new Set();
 
@@ -81,7 +79,7 @@ function buildBaseOptions(rows: BusinessRow[]): Record<string, BaseOption[]> {
     rows.forEach((row) => {
       const value = safeText(def.getValue(row));
       const label = safeText(def.getLabel(row));
-      if (!byValue.has(value)) byValue.set(value, { value, label, date: row.fechaAsignacion });
+      if (!byValue.has(value)) byValue.set(value, { value, label, date: row.fecha });
     });
     const opts = Array.from(byValue.values()).sort((a, b) => {
       if (def.name === "evento") {
@@ -95,45 +93,18 @@ function buildBaseOptions(rows: BusinessRow[]): Record<string, BaseOption[]> {
   return result;
 }
 
-/**
- * Estado por defecto del dashboard: Categoría Evento = "Piknic 25-26" si esa
- * opción existe; si no, nada seleccionado (= todo).
- */
-function buildDefaultSelections(baseOptions: Record<string, BaseOption[]>): Selections {
-  const hasDefault = (baseOptions.categoriaEvento1 ?? []).some(
-    (o) => o.value === CATEGORIA_EVENTO_DEFAULT,
-  );
-  return hasDefault ? { categoriaEvento1: new Set([CATEGORIA_EVENTO_DEFAULT]) } : {};
-}
-
-/** Igualdad de selecciones tratando ausente y vacío como lo mismo ("Todos"). */
-function sameSelections(a: Selections, b: Selections): boolean {
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-  for (const key of keys) {
-    const x = a[key];
-    const y = b[key];
-    const size = x?.size ?? 0;
-    if (size !== (y?.size ?? 0)) return false;
-    if (size === 0) continue;
-    for (const v of x!) if (!y!.has(v)) return false;
-  }
-  return true;
-}
-
 export default function FilterBar({ rows, onFilter }: Props) {
-  const searchParams = useSearchParams();
   const baseOptions = useMemo(() => buildBaseOptions(rows), [rows]);
-  const defaultSelections = useMemo(() => buildDefaultSelections(baseOptions), [baseOptions]);
-  const [selections, setSelections] = useState<Selections>(() =>
-    buildDefaultSelections(baseOptions),
-  );
-  const { dateStart, dateEnd, setDateStart, setDateEnd } = useDateFilter();
+  const [selections, setSelections] = useState<Selections>({});
+  const { dateStart, dateEnd, setDateStart, setDateEnd, selectedYears, setSelectedYears } =
+    useDateFilter();
 
-  // Años presentes en los datos (por fecha de asignación), descendente.
+  // Años presentes en los datos (por fecha del negocio: evento → realización →
+  // asignación), descendente.
   const years = useMemo(() => {
     const set = new Set<number>();
     rows.forEach((row) => {
-      const ymd = normalizeToYMD(row.fechaAsignacion);
+      const ymd = normalizeToYMD(row.fecha);
       if (ymd) {
         const y = parseInt(ymd.slice(0, 4), 10);
         if (y >= 2000 && y <= 2100) set.add(y);
@@ -142,23 +113,31 @@ export default function FilterBar({ rows, onFilter }: Props) {
     return Array.from(set).sort((a, b) => b - a);
   }, [rows]);
 
-  // Un año está "seleccionado" si el rango de fecha es exactamente ese año.
-  const selectedYear = useMemo(() => {
-    for (const y of years) {
-      if (dateStart === `${y}-01-01` && dateEnd === `${y}-12-31`) return y;
-    }
-    return null;
-  }, [years, dateStart, dateEnd]);
-
+  // Selección múltiple: cada chip entra o sale del conjunto sin tocar el rango
+  // de fechas (se combinan). Marcar todos los años equivale a "Todos".
   const toggleYear = (y: number) => {
-    if (selectedYear === y) {
-      setDateStart("");
-      setDateEnd("");
-    } else {
-      setDateStart(`${y}-01-01`);
-      setDateEnd(`${y}-12-31`);
-    }
+    setSelectedYears((prev) => {
+      const next = new Set(prev);
+      if (next.has(y)) next.delete(y);
+      else next.add(y);
+      return next.size === years.length ? new Set() : next;
+    });
   };
+
+  // Eventos para los filtros rápidos de marca (lib/marketing/vistasRapidas.ts):
+  // "temporada actual" = la categoría de la familia con el evento más reciente.
+  const eventosCategoria = useMemo<EventoCategoria[]>(
+    () =>
+      rows
+        .filter((r) => r.cat1 && r.cat1 !== "Sin dato")
+        .map((r) => ({
+          categoriaEvento: r.cat1,
+          categoriaEvento2: r.cat2,
+          fechaEvento: normalizeToYMD(r.fecha) ?? "",
+        })),
+    [rows],
+  );
+  const areasConDatos = useMemo(() => new Set(rows.map((r) => r.area_negocio)), [rows]);
 
   // Valores compatibles de cada filtro con lo elegido en los otros (respeta la
   // jerarquía de IGNORA). Las fechas no acotan las opciones, como antes.
@@ -183,15 +162,10 @@ export default function FilterBar({ rows, onFilter }: Props) {
 
   const filteredRows = useMemo(() => {
     const byFacets = filtrar(rows, FACETAS, selections);
-    if (!dateStart && !dateEnd) return byFacets;
-    return byFacets.filter((row) => {
-      const ymd = normalizeToYMD(row.fechaAsignacion);
-      if (!ymd) return true;
-      if (dateStart && ymd < dateStart) return false;
-      if (dateEnd && ymd > dateEnd) return false;
-      return true;
-    });
-  }, [rows, selections, dateStart, dateEnd]);
+    if (!dateStart && !dateEnd && selectedYears.size === 0) return byFacets;
+    const filtro = { dateStart, dateEnd, years: selectedYears };
+    return byFacets.filter((row) => pasaFiltroFecha(normalizeToYMD(row.fecha), filtro));
+  }, [rows, selections, dateStart, dateEnd, selectedYears]);
 
   useEffect(() => {
     onFilter(filteredRows);
@@ -223,20 +197,40 @@ export default function FilterBar({ rows, onFilter }: Props) {
   };
 
   const handleReset = () => {
-    setSelections(defaultSelections);
+    setSelections({});
     setDateStart("");
     setDateEnd("");
+    setSelectedYears(new Set());
   };
 
   if (!rows.length) return null;
 
   const hasDateFilter = Boolean(dateStart || dateEnd);
-  const canReset = hasDateFilter || !sameSelections(selections, defaultSelections);
-  const montoMode = montoModeFrom(searchParams.get("monto"));
-
+  const canReset =
+    hasDateFilter || selectedYears.size > 0 || Object.values(selections).some((sel) => sel.size > 0);
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-end gap-3">
+    <div className="flex flex-col gap-5">
+      {/* Filtros rápidos: atajos de un clic. Cada uno escribe SOLO su filtro
+          (Categoría Evento o Área de negocio); presionarlo encendido lo deja en
+          "Todos". Eventos y Áreas saltan de línea como bloques enteros. */}
+      <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
+        <VistasRapidas
+          titulo="Eventos"
+          combinar
+          events={eventosCategoria}
+          country="chile"
+          seleccion={selections.categoriaEvento1 ?? EMPTY}
+          onSelect={(cats) => handleChange("categoriaEvento1", new Set(cats))}
+        />
+        <AreasRapidas
+          disponibles={areasConDatos}
+          seleccion={selections.area ?? EMPTY}
+          onSelect={(areas) => handleChange("area", new Set(areas))}
+        />
+      </div>
+
+      {/* Filtros: columnas iguales para que los desplegables queden alineados. */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {FILTER_DEFINITIONS.map((def) => (
           <StandardMultiFilter
             key={def.name}
@@ -245,25 +239,67 @@ export default function FilterBar({ rows, onFilter }: Props) {
             available={available[def.name]}
             selected={selections[def.name] ?? EMPTY}
             onChange={(next) => handleChange(def.name, next)}
+            className="min-w-0"
           />
         ))}
+      </div>
+
+      {/* Periodo a la izquierda; Montos y Limpiar al final de la fila. */}
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+        {years.length > 0 && (
+          <div className="flex min-w-0 max-w-full shrink-0 flex-col gap-1.5">
+            <span className="inline-flex items-center gap-1.5 font-sans text-xs text-[#666666]">
+              Año
+              {selectedYears.size > 0 && (
+                <span className="h-1.5 w-1.5 rounded-full bg-[#9F99F8]" aria-hidden />
+              )}
+            </span>
+            <div
+              role="group"
+              aria-label="Año"
+              className="inline-flex max-w-full overflow-x-auto rounded-lg border border-[#E5E5E5] bg-white p-0.5 [scrollbar-width:none]"
+            >
+              {years.map((y) => {
+                const active = selectedYears.has(y);
+                return (
+                  <button
+                    key={y}
+                    type="button"
+                    onClick={() => toggleYear(y)}
+                    aria-pressed={active}
+                    className={`shrink-0 rounded-md px-3 py-1.5 font-sans text-xs font-medium tabular-nums transition-colors ${
+                      active ? "bg-[#F0EFFE] text-[#9F99F8]" : "text-[#666666] hover:text-[#333333]"
+                    }`}
+                  >
+                    {y}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-col gap-1.5">
-          <span className="font-sans text-xs text-[#666666]">Fecha de asignación</span>
-          <div className="flex items-center gap-2 rounded-lg border border-[#E5E5E5] bg-white px-3 py-1.5 transition-colors hover:border-[#333333] focus-within:border-[#9F99F8] focus-within:ring-1 focus-within:ring-[#9F99F8]">
+          <span
+            className="font-sans text-xs text-[#666666]"
+            title="Fecha del evento; si el negocio no tiene evento, la de realización en Unabase; si tampoco, la de creación del negocio."
+          >
+            Fecha del evento
+          </span>
+          <div className="flex items-center gap-2 rounded-lg border border-[#E5E5E5] bg-white px-3 py-1 transition-colors hover:border-[#333333] focus-within:border-[#9F99F8] focus-within:ring-1 focus-within:ring-[#9F99F8]">
             <Calendar className="h-4 w-4 shrink-0 text-[#666666]" />
             <input
               type="date"
               value={dateStart}
               onChange={(e) => setDateStart(e.target.value)}
-              className="border-0 bg-transparent font-sans text-sm text-[#333333] focus:outline-none"
+              className="border-0 bg-transparent font-sans text-xs text-[#333333] focus:outline-none"
             />
             <span className="font-sans text-xs text-[#999999]">→</span>
             <input
               type="date"
               value={dateEnd}
               onChange={(e) => setDateEnd(e.target.value)}
-              className="border-0 bg-transparent font-sans text-sm text-[#333333] focus:outline-none"
+              className="border-0 bg-transparent font-sans text-xs text-[#333333] focus:outline-none"
             />
             {hasDateFilter && (
               <button
@@ -282,48 +318,22 @@ export default function FilterBar({ rows, onFilter }: Props) {
           </div>
         </div>
 
-        {years.length > 0 && (
-          <div className="flex flex-col gap-1.5">
-            <span className="font-sans text-xs text-[#666666]">Año</span>
-            <div className="flex max-w-[12.5rem] items-center gap-1.5 overflow-x-auto overflow-y-hidden">
-              {years.map((y) => {
-                const active = selectedYear === y;
-                return (
-                  <button
-                    key={y}
-                    type="button"
-                    onClick={() => toggleYear(y)}
-                    aria-pressed={active}
-                    className={`shrink-0 rounded-lg px-3 py-1.5 font-sans text-sm font-medium tabular-nums transition-colors ${
-                      active
-                        ? "border border-[#9F99F8] bg-[#9F99F8] text-white"
-                        : "border border-[#E5E5E5] bg-white text-[#666666] hover:border-[#333333] hover:text-[#333333]"
-                    }`}
-                  >
-                    {y}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
+        <div className="ml-auto flex items-end gap-3">
+          {/* Todo el dashboard va en neto (sin IVA): rótulo fijo, sin switch. */}
+          <MontosNetos />
 
-        {/* Switch neto/bruto: afecta el ingreso (venta_neta / venta_bruta de la
-            vista); el gasto del presupuesto es neto por diseño. */}
-        <MontoModeToggle value={montoMode} />
-
-        {/* Vuelve al estado por defecto (Categoría Evento = Piknic 25-26, sin
-            fechas). Solo se ve si hay algo distinto de ese estado. */}
-        {canReset && (
-          <button
-            type="button"
-            onClick={handleReset}
-            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 font-sans text-sm text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-alt)] hover:text-[var(--ink)]"
-          >
-            <X className="h-3.5 w-3.5" />
-            Limpiar filtros
-          </button>
-        )}
+          {/* Vuelve a "Todos" en todo. Solo se ve si hay algún filtro activo. */}
+          {canReset && (
+            <button
+              type="button"
+              onClick={handleReset}
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 font-sans text-sm text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-alt)] hover:text-[var(--ink)]"
+            >
+              <X className="h-3.5 w-3.5" />
+              Limpiar filtros
+            </button>
+          )}
+        </div>
       </div>
       <FilterConflictNotice
         conflicts={conflicts}

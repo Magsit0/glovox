@@ -11,15 +11,21 @@ import { opcionesVisibles } from "@/lib/filters/facetas";
 import SummaryCards from "@/components/cierre-mensual/panels/SummaryCards";
 import AlertsPanel from "@/components/cierre-mensual/panels/AlertsPanel";
 import InsightsPanel from "@/components/cierre-mensual/panels/InsightsPanel";
+import EstadoCierrePanel from "@/components/cierre-mensual/panels/EstadoCierrePanel";
 import SummaryBusinessTable from "@/components/cierre-mensual/panels/SummaryBusinessTable";
 import ExpenseTable from "@/components/cierre-mensual/panels/ExpenseTable";
 import ExpenseSubcategoryTable from "@/components/cierre-mensual/panels/ExpenseSubcategoryTable";
 import NegociosAreaResultChart from "@/components/cierre-mensual/charts/NegociosAreaResultChart";
-import NegociosAreaEvolutionChart from "@/components/cierre-mensual/charts/NegociosAreaEvolutionChart";
+import NegociosAreaEvolutionChart, {
+  type EvolucionAgrupacion,
+  type EvolucionVista,
+} from "@/components/cierre-mensual/charts/NegociosAreaEvolutionChart";
 import NegociosAreaGoalChart from "@/components/cierre-mensual/charts/NegociosAreaGoalChart";
-import StatusDonutChart from "@/components/cierre-mensual/charts/StatusDonutChart";
 import MonthlyEvolutionChart from "@/components/cierre-mensual/charts/MonthlyEvolutionChart";
-import BusinessResultChart from "@/components/cierre-mensual/charts/BusinessResultChart";
+import BusinessResultChart, {
+  RESULTADO_AGRUPACIONES,
+  type ResultadoAgrupacion,
+} from "@/components/cierre-mensual/charts/BusinessResultChart";
 import CategoryExpenseChart from "@/components/cierre-mensual/charts/CategoryExpenseChart";
 import CategoryEvolutionChart from "@/components/cierre-mensual/charts/CategoryEvolutionChart";
 import ExpenseMatrix from "@/components/cierre-mensual/charts/ExpenseMatrix";
@@ -29,6 +35,7 @@ import MonthlyResultsPanel from "@/components/cierre-mensual/panels/MonthlyResul
 import FinancieroTab from "@/components/cierre-mensual/financiero/FinancieroTab";
 import type { BusinessRow, NegocioRow } from "@/lib/unabase/types";
 import { formatNumber } from "@/lib/unabase/formatting";
+import { pasaFiltroFecha, type FiltroFecha, fechaDeNegocioRow } from "@/lib/unabase/dates";
 
 type Tab = "negocios" | "resumen" | "gasto" | "financiero";
 
@@ -64,6 +71,7 @@ function DashboardBody() {
   } = useDashboard();
 
   const [activeTab, setActiveTab] = useState<Tab>("negocios");
+  const [resultadoAgrupacion, setResultadoAgrupacion] = useState<ResultadoAgrupacion>("negocio");
 
   const handleFilter = useCallback(
     (filtered: BusinessRow[]) => setFilteredRows(filtered),
@@ -141,7 +149,7 @@ function DashboardBody() {
           </span>
         </div>
         {/* FilterBar queda montado mientras recarga (p. ej. al cambiar
-            neto/bruto): sus selecciones viven en su estado local y se
+            el catálogo): sus selecciones viven en su estado local y se
             perderían al desmontarse. useDashboardData conserva las filas
             anteriores hasta que llegan las nuevas, así que el skeleton solo
             hace falta en la primera carga. */}
@@ -223,16 +231,38 @@ function DashboardBody() {
         >
           <AlertsPanel />
           <SummaryCards />
+          <EstadoCierrePanel />
           <InsightsPanel />
-          <Panel title="Distribución por estado">
-            <StatusDonutChart />
-          </Panel>
           <Panel title="Evolución mensual — ingreso, gasto y presupuesto">
             <MonthlyEvolutionChart />
           </Panel>
           <SummaryBusinessTable />
-          <Panel title="Resultado por negocio">
-            <BusinessResultChart />
+          <Panel
+            title={
+              RESULTADO_AGRUPACIONES.find((a) => a.key === resultadoAgrupacion)?.titulo ??
+              "Resultado por negocio"
+            }
+            right={
+              <div className="inline-flex rounded-lg border border-[#E5E5E5] bg-white p-0.5">
+                {RESULTADO_AGRUPACIONES.map((a) => (
+                  <button
+                    key={a.key}
+                    type="button"
+                    onClick={() => setResultadoAgrupacion(a.key)}
+                    aria-pressed={resultadoAgrupacion === a.key}
+                    className={`rounded-md px-3 py-1 font-sans text-xs font-medium transition-colors ${
+                      resultadoAgrupacion === a.key
+                        ? "bg-[#F0EFFE] text-[#9F99F8]"
+                        : "text-[#666666] hover:text-[#333333]"
+                    }`}
+                  >
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            }
+          >
+            <BusinessResultChart agrupacion={resultadoAgrupacion} />
           </Panel>
           <Panel title="Gasto por categoría">
             <CategoryExpenseChart />
@@ -318,26 +348,35 @@ function normalizeToYMD(dateStr: string): string | null {
   return null;
 }
 
-function applyDateFilter(rows: NegocioRow[], dateStart: string, dateEnd: string): NegocioRow[] {
-  if (!dateStart && !dateEnd) return rows;
-  return rows.filter((row) => {
-    const ymd = normalizeToYMD(row.fecha_asignacion);
-    if (!ymd) return true;
-    if (dateStart && ymd < dateStart) return false;
-    if (dateEnd && ymd > dateEnd) return false;
-    return true;
-  });
+function applyDateFilter(rows: NegocioRow[], filtro: FiltroFecha): NegocioRow[] {
+  if (!filtro.dateStart && !filtro.dateEnd && filtro.years.size === 0) return rows;
+  return rows.filter((row) => pasaFiltroFecha(normalizeToYMD(fechaDeNegocioRow(row)), filtro));
 }
 
 function NegociosTab() {
   const { negociosRows: rows, negociosLoading: loading, negociosError: error } = useDataset();
-  const { dateStart, dateEnd } = useDateFilter();
+  const { dateStart, dateEnd, selectedYears } = useDateFilter();
   const [selectedAreas, setSelectedAreas] = useState<Set<string>>(new Set());
-  const [evolutionGroupBy, setEvolutionGroupBy] = useState<"month" | "year">("month");
+  const [evolutionGroupBy, setEvolutionGroupBy] = useState<EvolucionAgrupacion>("month");
+  const [evolutionVista, setEvolutionVista] = useState<EvolucionVista>("columnas");
+  const [metaYearPick, setMetaYearPick] = useState<number | null>(null);
+
+  // Las metas son anuales: siguen a los chips de Año (sin chips, el año en
+  // curso). Con varios años elegidos se alterna entre ellos; abre en el más
+  // reciente.
+  const metaYears = useMemo(
+    () =>
+      selectedYears.size > 0
+        ? Array.from(selectedYears).sort((a, b) => b - a)
+        : [new Date().getFullYear()],
+    [selectedYears],
+  );
+  const metaYear =
+    metaYearPick !== null && metaYears.includes(metaYearPick) ? metaYearPick : metaYears[0];
 
   const filteredRows = useMemo(
-    () => applyDateFilter(rows, dateStart, dateEnd),
-    [rows, dateStart, dateEnd],
+    () => applyDateFilter(rows, { dateStart, dateEnd, years: selectedYears }),
+    [rows, dateStart, dateEnd, selectedYears],
   );
 
   // Áreas con negocios en el rango de fechas. Vacío = todas las áreas.
@@ -402,55 +441,107 @@ function NegociosTab() {
       <Panel
         title="Evolución de ingresos por área"
         right={
-          <div className="inline-flex rounded-lg border border-[#E5E5E5] bg-white p-0.5">
-            {(["month", "year"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setEvolutionGroupBy(m)}
-                className={`rounded-md px-3 py-1 font-sans text-xs font-medium transition-colors ${
-                  evolutionGroupBy === m
-                    ? "bg-[#F0EFFE] text-[#9F99F8]"
-                    : "text-[#666666] hover:text-[#333333]"
-                }`}
-              >
-                {m === "month" ? "Por mes" : "Por año"}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-[#E5E5E5] bg-white p-0.5">
+              {(["columnas", "area"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setEvolutionVista(v)}
+                  className={`rounded-md px-3 py-1 font-sans text-xs font-medium transition-colors ${
+                    evolutionVista === v
+                      ? "bg-[#F0EFFE] text-[#9F99F8]"
+                      : "text-[#666666] hover:text-[#333333]"
+                  }`}
+                >
+                  {v === "columnas" ? "Columnas" : "Área"}
+                </button>
+              ))}
+            </div>
+            <div className="inline-flex rounded-lg border border-[#E5E5E5] bg-white p-0.5">
+              {(["month", "year", "season"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setEvolutionGroupBy(m)}
+                  className={`rounded-md px-3 py-1 font-sans text-xs font-medium transition-colors ${
+                    evolutionGroupBy === m
+                      ? "bg-[#F0EFFE] text-[#9F99F8]"
+                      : "text-[#666666] hover:text-[#333333]"
+                  }`}
+                >
+                  {m === "month" ? "Por mes" : m === "year" ? "Por año" : "Por temporada"}
+                </button>
+              ))}
+            </div>
           </div>
         }
       >
-        <NegociosAreaEvolutionChart rows={chartRows} groupBy={evolutionGroupBy} />
+        <NegociosAreaEvolutionChart
+          rows={chartRows}
+          groupBy={evolutionGroupBy}
+          vista={evolutionVista}
+        />
       </Panel>
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        <Panel title="Producción de eventos propios — meta $6.500M">
-          <NegociosAreaGoalChart
-            rows={filteredRows}
-            area="PRODUCCION DE EVENTOS PROPIOS"
-            meta={6_500_000_000}
-          />
-        </Panel>
-        <Panel title="Corporativos — meta $1.000M">
-          <NegociosAreaGoalChart
-            rows={filteredRows}
-            area="CORPORATIVOS"
-            meta={1_000_000_000}
-          />
-        </Panel>
-        <Panel title="BTL — meta $1.100M">
-          <NegociosAreaGoalChart
-            rows={filteredRows}
-            area="BTL"
-            meta={1_100_000_000}
-          />
-        </Panel>
-        <Panel title="Eventos de marca — meta $1.000M">
-          <NegociosAreaGoalChart
-            rows={filteredRows}
-            area="EVENTOS DE MARCA"
-            meta={1_000_000_000}
-          />
-        </Panel>
+      <div className="flex flex-col gap-4">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-xl font-extrabold tracking-tight text-[#333333]">
+            Metas {metaYear}
+          </h2>
+          {metaYears.length > 1 && (
+            <div className="inline-flex rounded-lg border border-[#E5E5E5] bg-white p-0.5">
+              {metaYears.map((y) => (
+                <button
+                  key={y}
+                  type="button"
+                  onClick={() => setMetaYearPick(y)}
+                  aria-pressed={metaYear === y}
+                  className={`rounded-md px-3 py-1 font-sans text-xs font-medium tabular-nums transition-colors ${
+                    metaYear === y
+                      ? "bg-[#F0EFFE] text-[#9F99F8]"
+                      : "text-[#666666] hover:text-[#333333]"
+                  }`}
+                >
+                  {y}
+                </button>
+              ))}
+            </div>
+          )}
+        </header>
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <Panel title="Producción de eventos propios — meta $6.500M">
+            <NegociosAreaGoalChart
+              rows={filteredRows}
+              area="PRODUCCION DE EVENTOS PROPIOS"
+              meta={6_500_000_000}
+              year={metaYear}
+            />
+          </Panel>
+          <Panel title="Corporativos — meta $1.000M">
+            <NegociosAreaGoalChart
+              rows={filteredRows}
+              area="CORPORATIVOS"
+              meta={1_000_000_000}
+              year={metaYear}
+            />
+          </Panel>
+          <Panel title="BTL — meta $1.100M">
+            <NegociosAreaGoalChart
+              rows={filteredRows}
+              area="BTL"
+              meta={1_100_000_000}
+              year={metaYear}
+            />
+          </Panel>
+          <Panel title="Eventos de marca — meta $1.000M">
+            <NegociosAreaGoalChart
+              rows={filteredRows}
+              area="Eventos de Marcas"
+              meta={1_000_000_000}
+              year={metaYear}
+            />
+          </Panel>
+        </div>
       </div>
     </motion.section>
   );

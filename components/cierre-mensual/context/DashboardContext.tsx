@@ -6,12 +6,12 @@ import {
   useContext,
   useMemo,
   useState,
+  type Dispatch,
   type ReactNode,
+  type SetStateAction,
 } from "react";
-import { useSearchParams } from "next/navigation";
 import { useDashboardData } from "@/components/cierre-mensual/hooks/useDashboardData";
 import { useNegociosData } from "@/components/cierre-mensual/hooks/useNegociosData";
-import { montoModeFrom } from "@/components/montoMode";
 import type { CategoriaViewMode } from "@/lib/unabase/cierreNegocio";
 import type { BusinessRow, ExpenseRow, NegocioRow } from "@/lib/unabase/types";
 
@@ -51,6 +51,9 @@ interface DateFilterContextValue {
   dateEnd: string;
   setDateStart: (v: string) => void;
   setDateEnd: (v: string) => void;
+  /** Chips de Año (selección múltiple, vacío = todos). Se combina con el rango. */
+  selectedYears: ReadonlySet<number>;
+  setSelectedYears: Dispatch<SetStateAction<ReadonlySet<number>>>;
 }
 
 const DataContext = createContext<DataContextValue | null>(null);
@@ -59,11 +62,10 @@ const ExpenseUIContext = createContext<ExpenseUIContextValue | null>(null);
 const DateFilterContext = createContext<DateFilterContextValue | null>(null);
 
 export function DashboardProvider({ children }: { children: ReactNode }) {
-  // Switch neto/bruto: se lee de la URL (?monto=bruto) y refetchea los datos.
-  const monto = montoModeFrom(useSearchParams().get("monto"));
-  // Oficial/Original re-agrupa en memoria (mismo raw, sin refetch).
+  // Oficial/Original re-agrupa en memoria (mismo raw, sin refetch). Montos
+  // siempre netos (sin IVA).
   const [catalogoMode, setCatalogoMode] = useState<CategoriaViewMode>("oficial");
-  const { businessRows, expenseRows, loading, error } = useDashboardData(monto, catalogoMode);
+  const { businessRows, expenseRows, loading, error } = useDashboardData(catalogoMode);
   const {
     rows: negociosRows,
     loading: negociosLoading,
@@ -75,6 +77,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const [selectedExpenseCategory, setSelectedExpenseCategory] = useState<string | null>(null);
   const [dateStart, setDateStart] = useState("");
   const [dateEnd, setDateEnd] = useState("");
+  const [selectedYears, setSelectedYears] = useState<ReadonlySet<number>>(() => new Set());
 
   const filteredRows = userFilteredRows ?? businessRows;
   const setFilteredRows = useCallback((rows: BusinessRow[]) => {
@@ -134,8 +137,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   );
 
   const dateFilterValue = useMemo(
-    () => ({ dateStart, dateEnd, setDateStart, setDateEnd }),
-    [dateStart, dateEnd],
+    () => ({ dateStart, dateEnd, setDateStart, setDateEnd, selectedYears, setSelectedYears }),
+    [dateStart, dateEnd, selectedYears],
   );
 
   return (

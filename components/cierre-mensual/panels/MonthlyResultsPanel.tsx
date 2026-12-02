@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { CalendarDays, ChevronDown, Inbox } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Inbox } from "lucide-react";
 import { useDataset } from "@/components/cierre-mensual/context/DashboardContext";
 import { compactCurrency, formatCurrency, formatNumber } from "@/lib/unabase/formatting";
 import { seriesColor } from "@/lib/chart-colors";
@@ -41,12 +41,16 @@ function computeDelta(curr: number, prev: number): Delta {
   return { pct, tone: pct > 0.5 ? "up" : pct < -0.5 ? "down" : "flat" };
 }
 
+/** Mes como índice absoluto (año·12 + mes) para moverse con flechas. */
+const idx = (year: number, month: number) => year * 12 + month;
+const deIdx = (i: number) => ({ year: Math.floor(i / 12), month: ((i % 12) + 12) % 12 });
+
 function DeltaBadge({ delta, prevLabel }: { delta: Delta; prevLabel: string }) {
   const dot =
     delta.tone === "up" ? "bg-[#B1D750]" : delta.tone === "down" ? "bg-[#ED75A0]" : "bg-[#999999]";
   const text =
     delta.pct === null
-      ? "Sin base mes previo"
+      ? `Sin negocios en ${prevLabel}`
       : `${delta.pct >= 0 ? "+" : "−"}${Math.abs(delta.pct).toFixed(0)}% vs ${prevLabel}`;
   return (
     <span className="mt-3 inline-flex items-center gap-1.5 font-sans text-xs font-medium text-[#333333]">
@@ -81,14 +85,36 @@ function Kpi({
 export default function MonthlyResultsPanel() {
   const { negociosRows, negociosLoading, negociosError } = useDataset();
   const [showList, setShowList] = useState(false);
+  // "Hoy" fijo por montaje (regla de pureza de render).
+  const [hoy] = useState(() => new Date());
+  const mesActual = idx(hoy.getFullYear(), hoy.getMonth());
+  /** Mes elegido con las flechas; null = el de por defecto. */
+  const [mesElegido, setMesElegido] = useState<number | null>(null);
+
+  // Rango navegable y mes por defecto: el mes en curso, salvo que todavía no
+  // tenga negocios (primeros días del mes): ahí abre en el mes anterior, el
+  // que ya cerró.
+  const { primerMes, mesPorDefecto } = useMemo(() => {
+    let primero = mesActual;
+    let hayEnCurso = false;
+    for (const r of negociosRows as NegocioRow[]) {
+      const f = parseFecha(r.fecha_asignacion);
+      if (!f) continue;
+      const i = idx(f.year, f.month);
+      if (i < primero && f.year >= 2000) primero = i;
+      if (i === mesActual) hayEnCurso = true;
+    }
+    return { primerMes: primero, mesPorDefecto: hayEnCurso ? mesActual : mesActual - 1 };
+  }, [negociosRows, mesActual]);
+  const mesVisto = Math.min(mesActual, Math.max(primerMes, mesElegido ?? mesPorDefecto));
 
   const stats = useMemo(() => {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = now.getMonth();
-    const prev = new Date(year, month - 1, 1);
-    const prevYear = prev.getFullYear();
-    const prevMonth = prev.getMonth();
+    const { year, month } = deIdx(mesVisto);
+    const { year: prevYear, month: prevMonth } = deIdx(mesVisto - 1);
+    // Mes en curso: se compara contra el mes anterior HASTA EL MISMO DÍA, para
+    // no comparar unos pocos días contra un mes completo.
+    const enCurso = mesVisto === mesActual;
+    const diaCorte = enCurso ? hoy.getDate() : 31;
 
     let count = 0;
     let monto = 0;
@@ -126,7 +152,7 @@ export default function MonthlyResultsPanel() {
           day: f.day,
           monto: m,
         });
-      } else if (f.year === prevYear && f.month === prevMonth) {
+      } else if (f.year === prevYear && f.month === prevMonth && f.day <= diaCorte) {
         prevCount += 1;
         prevMonto += num(r.total_neto);
       }
@@ -143,7 +169,9 @@ export default function MonthlyResultsPanel() {
 
     return {
       monthLabel: `${MONTHS_ES[month]} ${year}`,
-      prevLabel: MONTHS_ES[prevMonth],
+      prevLabel: enCurso ? `${MONTHS_ES[prevMonth]} al día ${diaCorte}` : MONTHS_ES[prevMonth],
+      enCurso,
+      dia: hoy.getDate(),
       count,
       monto,
       ticket,
@@ -154,9 +182,15 @@ export default function MonthlyResultsPanel() {
       montoDelta: computeDelta(monto, prevMonto),
       ticketDelta: computeDelta(ticket, prevTicket),
     };
-  }, [negociosRows]);
+  }, [negociosRows, mesVisto, mesActual, hoy]);
 
   const title = `Resultados de Glovox · ${stats.monthLabel.charAt(0).toUpperCase()}${stats.monthLabel.slice(1)}`;
+  const ir = (delta: number) => {
+    setMesElegido(Math.min(mesActual, Math.max(primerMes, mesVisto + delta)));
+    setShowList(false);
+  };
+  const navBtn =
+    "inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5E5E5] bg-white text-[#666666] transition-colors hover:border-[#333333] hover:text-[#333333] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-[#E5E5E5] disabled:hover:text-[#666666]";
 
   return (
     <motion.section
@@ -170,12 +204,40 @@ export default function MonthlyResultsPanel() {
           <CalendarDays className="h-5 w-5" strokeWidth={2} />
         </span>
         <div className="flex flex-col">
-          <h2 className="font-display text-lg font-bold leading-tight tracking-tight text-[#333333]">
+          <h2 className="flex flex-wrap items-center gap-2 font-display text-lg font-bold leading-tight tracking-tight text-[#333333]">
             {title}
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E5E5E5] bg-white px-2.5 py-0.5 font-sans text-xs font-medium text-[#333333]">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${stats.enCurso ? "bg-[#F6C544]" : "bg-[#B1D750]"}`}
+              />
+              {stats.enCurso ? `En curso · día ${stats.dia}` : "Mes cerrado"}
+            </span>
           </h2>
           <span className="font-sans text-xs text-[#666666]">
-            Negocios creados este mes (según fecha de asignación)
+            Negocios creados en el mes (según fecha de asignación)
           </span>
+        </div>
+        <div className="ml-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => ir(-1)}
+            disabled={mesVisto <= primerMes}
+            aria-label="Mes anterior"
+            title="Mes anterior"
+            className={navBtn}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => ir(1)}
+            disabled={mesVisto >= mesActual}
+            aria-label="Mes siguiente"
+            title="Mes siguiente"
+            className={navBtn}
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
         </div>
       </header>
 
@@ -197,7 +259,7 @@ export default function MonthlyResultsPanel() {
               prevLabel={stats.prevLabel}
             />
             <Kpi
-              label="Monto recaudado (neto)"
+              label="Venta neta (sin IVA)"
               value={compactCurrency(stats.monto)}
               delta={stats.montoDelta}
               prevLabel={stats.prevLabel}
@@ -299,7 +361,7 @@ export default function MonthlyResultsPanel() {
                               Fecha
                             </th>
                             <th className="whitespace-nowrap px-4 py-3 text-right font-sans text-xs font-medium text-[#666666]">
-                              Monto (neto)
+                              Venta neta
                             </th>
                           </tr>
                         </thead>

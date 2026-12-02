@@ -425,7 +425,7 @@ Optional row above the filter bar with shortcuts that set **one** filter in a cl
 
 - Style: ghost button with `X` icon — `flex items-center gap-1 px-2 py-2 text-sm text-[#666666] hover:text-[#333333]`.
 - Position: trailing the filter bar, only visible when the filters differ from the dashboard's default state.
-- Behavior: "Limpiar filtros" returns the bar to the dashboard's **default state**, which is not always empty (e.g. cierre mensual starts on Categoría Evento = "Piknic 25-26"). It is the **only** control allowed to change several filters at once.
+- Behavior: "Limpiar filtros" returns the bar to the dashboard's **default state**, which is not always empty (a dashboard may open with a filter preselected). It is the **only** control allowed to change several filters at once.
 
 ---
 

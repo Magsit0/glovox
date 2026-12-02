@@ -15,9 +15,9 @@ interface DashboardDataResult {
   error: string | null;
 }
 
-async function fetchRaw(monto: "neto" | "bruto"): Promise<RawRow[]> {
-  const qs = monto === "bruto" ? "?monto=bruto" : "";
-  const res = await fetch(`/api/cierre-mensual/data${qs}`, { cache: "no-store" });
+// Montos siempre netos (sin IVA).
+async function fetchRaw(): Promise<RawRow[]> {
+  const res = await fetch("/api/cierre-mensual/data", { cache: "no-store" });
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(body.error || `Request failed with ${res.status}`);
@@ -26,7 +26,6 @@ async function fetchRaw(monto: "neto" | "bruto"): Promise<RawRow[]> {
 }
 
 export function useDashboardData(
-  monto: "neto" | "bruto" = "neto",
   catalogo: CategoriaViewMode = "original",
 ): DashboardDataResult {
   // Se retiene el RAW y la agrupación se deriva por modo (Oficial/Original):
@@ -42,7 +41,7 @@ export function useDashboardData(
       try {
         setLoading(true);
         setError(null);
-        const raw = await fetchRaw(monto);
+        const raw = await fetchRaw();
         if (cancelled) return;
         setRawRows(raw);
       } catch (err) {
@@ -57,7 +56,7 @@ export function useDashboardData(
     return () => {
       cancelled = true;
     };
-  }, [monto]);
+  }, []);
 
   const businessRows = useMemo(
     () => aggregateBusinesses(rawRows, catalogo),

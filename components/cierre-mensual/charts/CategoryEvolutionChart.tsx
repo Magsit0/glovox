@@ -38,7 +38,7 @@ function getOrderedEventStats(rows: ExpenseRow[]): EventStat[] {
         eventName: row.nombre,
         nombreGlovox: row.nombreGlovox || row.nombre,
         estado: row.estado || "Sin dato",
-        fechaAsignacion: row.fechaAsignacion,
+        fecha: row.fecha,
         asistentes: row.asistentes || 0,
         gasto: 0,
         presupuesto: 0,

@@ -1,5 +1,5 @@
 import { safeText, parseNumber } from "@/lib/unabase/formatting";
-import { parseDateFlexible } from "@/lib/unabase/dates";
+import { fechaDelNegocio, parseDateFlexible } from "@/lib/unabase/dates";
 import { CLIENT_FIELD_CANDIDATES } from "@/lib/unabase/constants";
 import type { CategoriaViewMode } from "@/lib/unabase/cierreNegocio";
 import type { BusinessRow, ExpenseRow, RawRow } from "@/lib/unabase/types";
@@ -98,12 +98,37 @@ export const normalizeExpenseRows = (
     asistentes: getAssistantsValue(row),
     fechaAsignacion: safeText(row.fechaAsignacion),
     fechaNegocio: safeText(row.fechaNegocio),
+    fecha: fechaDelNegocio(row.fechaEvento, row.fechaNegocio, row.fechaAsignacion).fecha,
   }));
+
+type CierreNegocio = {
+  comprasCerradas: boolean;
+  gastoReal: number;
+  porJustificar: number;
+  ventaNeta: number;
+  facturado: number;
+};
 
 type WorkingBusiness = Omit<
   BusinessRow,
-  "margen" | "desviacion" | "margenPct" | "topCategoria" | "negocioIds"
-> & { negocioIdSet: Set<string> };
+  | "margen"
+  | "desviacion"
+  | "margenPct"
+  | "topCategoria"
+  | "negocioIds"
+  | "comprasCerradas"
+  | "gastoRealMaestro"
+  | "gastoPorJustificar"
+  | "ventaNetaMaestro"
+  | "facturadoMaestro"
+  | "fecha"
+  | "fechaFuente"
+> & {
+  negocioIdSet: Set<string>;
+  // Campos del maestro: vienen repetidos en cada línea del presupuesto, así que
+  // se guardan una vez por negocio y se suman al cerrar la fila.
+  cierrePorNegocio: Map<string, CierreNegocio>;
+};
 
 export const aggregateBusinesses = (
   rows: RawRow[],
@@ -125,6 +150,7 @@ export const aggregateBusinesses = (
         estado: safeText(row.estadonv ?? row.estado),
         fechaNegocio: safeText(row.fechaNegocio),
         fechaAsignacion: safeText(row.fechaAsignacion),
+        fechaEvento: safeText(row.fechaEvento),
         principalCliente: getPrincipalClient(row),
         ingreso: 0,
         ingresoProrrateado: 0,
@@ -136,6 +162,7 @@ export const aggregateBusinesses = (
         subCategoriasGasto: {},
         documentos: 0,
         negocioIdSet: new Set<string>(),
+        cierrePorNegocio: new Map<string, CierreNegocio>(),
       });
     }
 
@@ -143,7 +170,16 @@ export const aggregateBusinesses = (
     // negocio_id real de la línea (external_id del SQL) para poder enlazar al
     // informe /cierre-negocio, que se abre por id y no por EventoID.
     const negocioId = safeText(row.external_id);
-    if (negocioId && negocioId !== "Sin dato") item.negocioIdSet.add(negocioId);
+    if (negocioId && negocioId !== "Sin dato") {
+      item.negocioIdSet.add(negocioId);
+      item.cierrePorNegocio.set(negocioId, {
+        comprasCerradas: String(row.comprasCerradas).toLowerCase() === "true",
+        gastoReal: parseNumber(row.gastoRealMaestro),
+        porJustificar: parseNumber(row.gastoPorJustificar),
+        ventaNeta: parseNumber(row.ventaNetaMaestro),
+        facturado: parseNumber(row.facturadoMaestro),
+      });
+    }
     const ingresoEvento = getIncomeValue(row);
     const facturadoEvento = getFacturadoValue(row);
     const asistentesEvento = getAssistantsValue(row);
@@ -166,6 +202,12 @@ export const aggregateBusinesses = (
     if (item.fechaAsignacion === "Sin dato" && safeText(row.fechaAsignacion) !== "Sin dato") {
       item.fechaAsignacion = safeText(row.fechaAsignacion);
     }
+    if (item.fechaEvento === "Sin dato" && safeText(row.fechaEvento) !== "Sin dato") {
+      item.fechaEvento = safeText(row.fechaEvento);
+    }
+    if (item.fechaNegocio === "Sin dato" && safeText(row.fechaNegocio) !== "Sin dato") {
+      item.fechaNegocio = safeText(row.fechaNegocio);
+    }
 
     const cat = catDeLinea(row, modo);
     if (gastoLinea > 0) {
@@ -183,10 +225,19 @@ export const aggregateBusinesses = (
       const margenPct = item.ingreso ? margen / item.ingreso : 0;
       const topCategoria =
         Object.entries(item.categoriasGasto).sort((a, b) => b[1] - a[1])[0]?.[0] || "Sin gasto";
-      const { negocioIdSet, ...rest } = item;
+      const { negocioIdSet, cierrePorNegocio, ...rest } = item;
+      const cierre = [...cierrePorNegocio.values()];
+      const f = fechaDelNegocio(rest.fechaEvento, rest.fechaNegocio, rest.fechaAsignacion);
       return {
         ...rest,
+        fecha: f.fecha,
+        fechaFuente: f.fuente,
         negocioIds: Array.from(negocioIdSet).sort(),
+        comprasCerradas: cierre.length > 0 && cierre.every((c) => c.comprasCerradas),
+        gastoRealMaestro: cierre.reduce((s, c) => s + c.gastoReal, 0),
+        gastoPorJustificar: cierre.reduce((s, c) => s + c.porJustificar, 0),
+        ventaNetaMaestro: cierre.reduce((s, c) => s + c.ventaNeta, 0),
+        facturadoMaestro: cierre.reduce((s, c) => s + c.facturado, 0),
         margen,
         desviacion,
         margenPct,
@@ -194,7 +245,7 @@ export const aggregateBusinesses = (
       };
     })
     .sort((a, b) => {
-      const diff = parseDateFlexible(a.fechaAsignacion) - parseDateFlexible(b.fechaAsignacion);
+      const diff = parseDateFlexible(a.fecha) - parseDateFlexible(b.fecha);
       if (diff !== 0) return diff;
       return a.nombre.localeCompare(b.nombre, "es");
     });
