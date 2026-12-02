@@ -71,3 +71,8 @@ Consolidado Clases.pdf
 
 # Historical local producer checkout; canonical source is scripts/club-core.
 /data-governance-club/
+
+# Private home prototypes, licensed font copies and review/release evidence.
+/mockups/home/
+/mockups/home-v2/
+/.cache/portada-release/

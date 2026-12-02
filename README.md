@@ -19,6 +19,13 @@ is versioned here because the original local governance checkout has no remote. 
 is an explicit packaging exception: the Next.js app remains read-only against BigQuery;
 only the dedicated GCP service writes `club_core`. Git/Vercel deployment never runs the producer.
 
+## Home navigation proposal
+
+[Home proposal V2](app/propuesta-portada/README.md) documents the shared navigation
+prototype at `/propuesta-portada`, its authentication boundary and browser-local
+favorites. [Release evidence](app/propuesta-portada/RELEASE.md) records publication
+and validation. The current home remains unchanged.
+
 ## Antes de editar
 
 - Trabaja siempre sobre este proyecto principal; no uses worktrees ni archivos fuera del repo.

@@ -37,3 +37,7 @@ node_modules
 
 # Separately deployed Club ingestion service.
 scripts/club-core
+
+# Private home prototypes and Claude review artifacts.
+mockups/home
+mockups/home-v2
