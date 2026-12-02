@@ -360,6 +360,35 @@ export const DASHBOARDS_CATALOG: readonly DashboardCatalogEntry[] = [
     accentClass: "bg-[#F06292]",
     accentText: "text-black",
   },
+  // Guías de lectura (lib/instructivo/capturas.ts). No son cards: cada una es
+  // un botón que despliega la guía (components/instructivo/InstructivoPanel).
+  // Están en el catálogo para darlas por usuario desde el admin.
+  {
+    key: "instructivo",
+    pathPrefix: "/instructivo",
+    label: "Guía rápida de dashboards",
+    appliesCountryScope: false,
+    sortOrder: 5,
+    title: "GUÍA RÁPIDA",
+    description:
+      "Recorrido por los dashboards: qué responde cada uno, qué mirar primero y qué tener en cuenta. Botón en la portada.",
+    icon: "book-open",
+    accentClass: "bg-[#F6C544]",
+    accentText: "text-black",
+  },
+  {
+    key: "finanzas.instructivo",
+    pathPrefix: "/finanzas/instructivo",
+    label: "Instructivo de Finanzas",
+    appliesCountryScope: false,
+    sortOrder: 6,
+    title: "INSTRUCTIVO DE FINANZAS",
+    description:
+      "Cómo leer Cierre mensual y Cierre de negocio: glosario, filtros y siete preguntas con capturas anotadas. Botón en el hub de Finanzas.",
+    icon: "book-open",
+    accentClass: "bg-[#5C6BC0]",
+    accentText: "text-white",
+  },
 ] as const;
 
 /**

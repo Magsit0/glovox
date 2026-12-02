@@ -155,7 +155,7 @@ export const FINANZAS_GROUP: DashboardGroup = {
   key: "finanzas",
   title: "FINANZAS",
   description:
-    "Cierres del negocio y resumen por evento: cierre mensual por área, cierre por negocio y onepager.",
+    "Resultados financieros de Glovox: ingresos, gasto y margen por período, área y negocio.",
   icon: "database",
   accentClass: "bg-[#FF0000]",
   accentText: "text-white",
@@ -184,6 +184,16 @@ export const FINANZAS_GROUP: DashboardGroup = {
       icon: "wallet",
       accentClass: "bg-[#9F99F8]",
       accentText: "text-white",
+    },
+    {
+      key: "cierre-trimestral",
+      label: "Cierre trimestral",
+      path: "/cierre-trimestral",
+      description:
+        "Cierre de eventos agregado por trimestre: ventas, asistentes, per cápita y desglose por categoría.",
+      icon: "calendar-range",
+      accentClass: "bg-[#87DACD]",
+      accentText: "text-black",
     },
     {
       key: "onepager",

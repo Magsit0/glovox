@@ -8,6 +8,9 @@ import { DASHBOARD_GROUPS } from "@/lib/dashboard-groups";
 import { ensureDashboardsCatalog } from "@/lib/ensureDashboardsCatalog";
 import HomeDashboards from "@/components/HomeDashboards";
 import { UserBar } from "@/app/_components/user-bar";
+import { GUIA_RAPIDA_PATH, GUIAS_PATHS } from "@/lib/instructivo/capturas";
+import GuiaRapida from "@/components/instructivo/GuiaRapida";
+import InstructivoPanel from "@/components/instructivo/InstructivoPanel";
 
 export default async function HomePage() {
   // Mantiene la tabla `dashboards` en Neon sincronizada con el catálogo en
@@ -32,6 +35,9 @@ export default async function HomePage() {
     // tras renombrar un key). `ensureDashboardsCatalog` ya las poda, pero esto
     // evita renderizarlas si el sync falló en este request.
     .filter((r) => catalogByKey.has(r.key))
+    // Las guías no son cards: la rápida va como botón bajo el título (ver
+    // `guia`) y la de Finanzas, dentro del hub /finanzas.
+    .filter((r) => !GUIAS_PATHS.includes(r.pathPrefix))
     .map((r) => {
       const cat = catalogByKey.get(r.key);
       return {
@@ -79,6 +85,17 @@ export default async function HomePage() {
         sections={sections}
         groups={groups}
         isSuperadmin={isSuperadmin}
+        guia={
+          canAccessPath(permissions, GUIA_RAPIDA_PATH) ? (
+            <InstructivoPanel
+              etiqueta="Guía rápida de los dashboards"
+              titulo="Guía rápida de los dashboards"
+              href={GUIA_RAPIDA_PATH}
+            >
+              <GuiaRapida permisos={permissions} />
+            </InstructivoPanel>
+          ) : null
+        }
       />
     </div>
   );

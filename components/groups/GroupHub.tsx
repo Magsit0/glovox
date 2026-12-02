@@ -16,6 +16,8 @@ interface Props {
   /** Cuerpo propio en lugar de la grilla de miembros (lo usa CIERRES, que
    *  agrupa sus dashboards por evento). Hero y back link no cambian. */
   children?: React.ReactNode;
+  /** Botón bajo la descripción del hero (lo usa FINANZAS para su instructivo). */
+  accion?: React.ReactNode;
 }
 
 /**
@@ -71,7 +73,7 @@ const THEME = {
  * El control de acceso (auth + redirect si no hay miembros) lo hace la page que
  * renderiza este componente.
  */
-export default function GroupHub({ group, members, children }: Props) {
+export default function GroupHub({ group, members, children, accion }: Props) {
   const t = THEME[group.theme];
   const GroupIcon = GROUP_ICON_MAP[group.icon] ?? FALLBACK_GROUP_ICON;
 
@@ -102,6 +104,8 @@ export default function GroupHub({ group, members, children }: Props) {
             </div>
           </ViewTransition>
           <p className={t.heroDesc}>{group.description}</p>
+          {/* Hijo único de su contenedor: llega sin key desde la page. */}
+          {accion ? <div>{accion}</div> : null}
         </header>
 
         {/* Dashboards del grupo */}

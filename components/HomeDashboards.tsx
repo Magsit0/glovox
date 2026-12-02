@@ -14,6 +14,7 @@ import {
   Lock,
   AlertCircle,
   X,
+  BookOpen,
   BookUser,
   BottleWine,
   Briefcase,
@@ -47,6 +48,7 @@ import {
   useTransition,
   ViewTransition,
   type CSSProperties,
+  type ReactNode,
 } from "react";
 import {
   DndContext,
@@ -91,6 +93,7 @@ const ICON_MAP: Record<string, React.ElementType> = {
   "building-2": Building2,
   "trending-up": TrendingUp,
   "book-user": BookUser,
+  "book-open": BookOpen,
   "clipboard-check": ClipboardCheck,
   presentation: Presentation,
   map: MapIcon,
@@ -129,6 +132,8 @@ interface HomeDashboardsProps {
   sections: Section[];
   groups: HomeGroup[];
   isSuperadmin: boolean;
+  /** Botón de la guía rápida (solo si el usuario tiene el grant de /instructivo). */
+  guia?: ReactNode;
 }
 
 const MAX_COLS = 4;
@@ -137,6 +142,7 @@ export default function HomeDashboards({
   sections,
   groups,
   isSuperadmin,
+  guia,
 }: HomeDashboardsProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -437,6 +443,10 @@ export default function HomeDashboards({
       >
         Dashboards internos de datos
       </motion.p>
+
+      {/* `guia` llega del servidor sin key: va como hijo único de su propio
+          contenedor para que React no lo valide como elemento de una lista. */}
+      {mode === "view" && guia ? <div className="mt-6">{guia}</div> : null}
 
       {/* Dashboard grid or empty state */}
       {list.length === 0 ? (
