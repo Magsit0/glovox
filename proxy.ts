@@ -4,6 +4,7 @@ import { canAccessPath, getUserPermissions } from "@/lib/permissions";
 import { matchDashboardKey } from "@/lib/dashboards-catalog";
 import { DASHBOARD_GROUPS, accessibleMembers } from "@/lib/dashboard-groups";
 import { logDashboardAccess } from "@/lib/dashboard-access-service";
+import { canViewHomeProposal, isHomeProposalPath } from "@/lib/home-proposal-access";
 import { NextResponse } from "next/server";
 
 /** Paths always accessible to any logged-in user. */
@@ -28,6 +29,14 @@ export const proxy = auth((req) => {
 
   if (isLoggedIn && isLoginPage) {
     return NextResponse.redirect(new URL("/", req.nextUrl.origin));
+  }
+
+  // The private design proposal has its own audience, without dashboard grants.
+  if (isHomeProposalPath(pathname)) {
+    if (!canViewHomeProposal(req.auth?.user?.email)) {
+      return NextResponse.redirect(new URL("/?unauthorized=1", req.nextUrl.origin));
+    }
+    return NextResponse.next();
   }
 
   // /admin/* is gated on role; api/admin guards itself in handlers.

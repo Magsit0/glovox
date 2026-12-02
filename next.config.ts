@@ -10,6 +10,10 @@ const nextConfig: NextConfig = {
   // armada): el trazado automático no los ve, así que se declaran aquí.
   outputFileTracingIncludes: {
     "/api/cierres/mapas/*": ["./content/mapas-ventas/*.html"],
+    "/propuesta-portada/*": [
+      "./content/portada-proposal/*",
+      "./app/donations/brand/fonts/*.woff2",
+    ],
   },
   async redirects() {
     return [

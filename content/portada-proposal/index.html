@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Glovox Data · Propuesta 02</title>
+    <link rel="icon" href="/propuesta-portada/logo.svg" type="image/svg+xml" />
+    <link rel="preload" href="/propuesta-portada/fonts/GT-Cinetype-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/propuesta-portada/theme.css" />
+    <link rel="stylesheet" href="/propuesta-portada/styles.css" />
+    <script type="module" src="/propuesta-portada/app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#directory">Ir a la lista</a>
+    <header class="header">
+      <div class="header-inner">
+        <a class="brand" href="/propuesta-portada" aria-label="Glovox Data, propuesta de portada"><span class="brand-symbol" aria-hidden="true"></span><span class="brand-word">glovox <span>data</span></span></a>
+        <form class="search" role="search">
+          <span class="search-icon" data-icon="search"></span>
+          <label class="sr-only" for="search-input">Buscar por nombre, área o evento</label>
+          <input id="search-input" type="search" placeholder="Busca un dashboard" autocomplete="off" enterkeyhint="go" />
+          <kbd class="search-shortcut" aria-hidden="true">/</kbd>
+          <button id="clear-search" class="icon-button" type="button" aria-label="Borrar búsqueda" hidden><span data-icon="x"></span></button>
+        </form>
+        <span class="proposal-badge desktop-badge"><span></span>Propuesta 02</span>
+      </div>
+    </header>
+    <main class="page">
+      <div class="page-heading">
+        <div class="title-block">
+          <div class="title-line"><h1>Dashboards</h1><span class="proposal-badge mobile-badge"><span></span>Propuesta 02</span></div>
+          <p id="search-status" class="search-status" role="status" aria-live="polite" aria-atomic="true"></p>
+        </div>
+        <nav id="area-rail" class="area-rail" aria-label="Ir a un área"></nav>
+      </div>
+      <div id="directory" class="sheet" tabindex="-1">
+        <section id="favorites" class="area favorites" aria-labelledby="heading-favorites">
+          <div class="area-heading"><div class="heading-content"><h2 id="heading-favorites" tabindex="-1"><span class="favorite-heading-icon" data-icon="star"></span>Favoritos<span class="group-count" id="favorites-count"></span></h2></div></div>
+          <div class="area-content"><ul id="favorites-list" class="dashboard-list"></ul><p id="favorites-empty" class="favorites-empty" hidden>Marca la estrella de un dashboard para tenerlo aquí.</p></div>
+        </section>
+        <div id="areas"></div>
+        <div id="empty-state" class="empty-state" hidden><p id="empty-copy"></p><button id="reset-search" class="primary-button" type="button">Borrar búsqueda</button></div>
+      </div>
+      <footer><span class="keyboard-hint">/ buscar · ↑ ↓ moverte · ↵ abrir</span><span class="footer-links"><a href="/">Ver portada actual<span aria-hidden="true"> ↗</span></a><span>Glovox Data · Propuesta de portada</span></span></footer>
+    </main>
+    <dialog id="destination-dialog" aria-labelledby="destination-title" aria-describedby="destination-description">
+      <div class="dialog-top"><p class="eyebrow">Mockup de navegación</p><button id="close-dialog" class="icon-button" aria-label="Cerrar" type="button"><span data-icon="x"></span></button></div>
+      <p id="destination-area" class="dialog-area"></p>
+      <h2 id="destination-title"></h2><p id="destination-description"></p>
+      <div class="route-well"><span>Ruta</span><code id="destination-route"></code></div>
+      <p class="dialog-note">Aquí se abriría el dashboard. Los datos quedan fuera de este mockup.</p>
+      <button id="back-to-list" class="primary-button" autofocus>Volver a la lista</button>
+    </dialog>
+    <div id="announcement" class="sr-only" role="status" aria-live="polite"></div>
+  </body>
+</html>
