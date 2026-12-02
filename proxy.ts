@@ -4,7 +4,7 @@ import { canAccessPath, getUserPermissions } from "@/lib/permissions";
 import { matchDashboardKey } from "@/lib/dashboards-catalog";
 import { DASHBOARD_GROUPS, accessibleMembers } from "@/lib/dashboard-groups";
 import { logDashboardAccess } from "@/lib/dashboard-access-service";
-import { canViewHomeProposal, isHomeProposalPath } from "@/lib/home-proposal-access";
+import { isHomeProposalPath } from "@/lib/home-proposal-access";
 import { NextResponse } from "next/server";
 
 /** Paths always accessible to any logged-in user. */
@@ -31,11 +31,8 @@ export const proxy = auth((req) => {
     return NextResponse.redirect(new URL("/", req.nextUrl.origin));
   }
 
-  // The private design proposal has its own audience, without dashboard grants.
+  // All signed-in Data users can review the proposal, like the current home.
   if (isHomeProposalPath(pathname)) {
-    if (!canViewHomeProposal(req.auth?.user?.email)) {
-      return NextResponse.redirect(new URL("/?unauthorized=1", req.nextUrl.origin));
-    }
     return NextResponse.next();
   }
 

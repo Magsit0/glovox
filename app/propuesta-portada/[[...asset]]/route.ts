@@ -1,7 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { auth } from "@/lib/auth";
-import { canViewHomeProposal } from "@/lib/home-proposal-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,13 +40,6 @@ export async function GET(
       headers: { ...headers, Location: new URL("/login", request.url).href },
     });
   }
-  if (!canViewHomeProposal(session.user.email)) {
-    return new Response(null, {
-      status: 307,
-      headers: { ...headers, Location: new URL("/?unauthorized=1", request.url).href },
-    });
-  }
-
   const { asset } = await params;
   const file = assets.get(asset?.join("/") ?? "");
   if (!file) return new Response("Not found", { status: 404, headers });

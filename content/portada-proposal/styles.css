@@ -33,10 +33,6 @@ kbd { font: 400 11px/16px var(--font-mono); border: 1px solid var(--color-border
 .search-shortcut { margin-right: 12px; }
 .icon-button { width: 44px; height: 44px; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--radius-md); color: var(--color-text-secondary); }
 .icon-button:hover { background: var(--color-surface-tint); }
-.proposal-badge { display: inline-flex; align-items: center; gap: 6px; border-radius: var(--radius-sm); background: var(--color-surface-tint); padding: 4px 9px; white-space: nowrap; font-size: 11px; }
-.proposal-badge > span { height: 5px; width: 5px; border-radius: var(--radius-pill); background: var(--color-surface-brand-orange); }
-.desktop-badge { margin-left: auto; }
-.mobile-badge { display: none; }
 .page { max-width: 1148px; padding: 28px 24px 24px; margin: auto; }
 .page-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .title-block { flex-shrink: 0; min-width: 0; }
@@ -120,12 +116,11 @@ dialog h2 { font-size: 24px; line-height: 30px; }
 @media (max-width: 599px) {
   :root { --header-height: 56px; }
   .header-inner { padding: 0 16px; gap: 12px; }
-  .brand-word, .desktop-badge { display: none; }
+  .brand-word { display: none; }
   .search { max-width: none; }
   .search input { font-size: 16px; }
   .search-shortcut { display: none; }
   .page { padding: 20px 16px 16px; }
-  .mobile-badge { display: inline-flex; }
   .area-rail { margin-right: -16px; padding-right: 16px; }
   .entry-link { min-height: 48px; padding: 0 8px 0 16px; }
   .entry-description { display: none; }
