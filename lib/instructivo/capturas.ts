@@ -40,7 +40,7 @@ export const CAPTURAS = {
   tarjetas: { nombre: "10-tarjetas", ancho: 2832, alto: 406, alt: "Tarjetas del Resumen ejecutivo de 2026, con el top cliente externo" },
   encabezado: { nombre: "11-negocio-encabezado", ancho: 2832, alto: 738, alt: "Encabezado del cierre de Piknic 4 25-26 con su estado de cierre" },
   inputs: { nombre: "12-inputs-externos", ancho: 2832, alto: 1446, alt: "Inputs externos de Piknic 4 25-26: ingresos por fuente" },
-  resultado: { nombre: "13-resultado-negocio", ancho: 2832, alto: 1246, alt: "Resultado del negocio: esperado y real" },
+  resultado: { nombre: "13-resultado-negocio", ancho: 2832, alto: 1240, alt: "Resultado del negocio: esperado y real" },
   comparacion: { nombre: "14-comparacion", ancho: 2832, alto: 1897, alt: "Comparación de Piknic 4 25-26 con Piknic 4 24-25" },
 } as const satisfies Record<string, Captura>;
 
