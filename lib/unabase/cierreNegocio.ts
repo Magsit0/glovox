@@ -39,6 +39,25 @@ export interface ItemDetail {
   gastoReal: number;
   diferencia: number;
   nFacturas: number;
+  // Proveedores de los documentos imputados al ítem, de mayor a menor monto.
+  proveedores: ItemProveedor[];
+}
+
+export interface ItemProveedor {
+  proveedor: string;
+  monto: number;
+  nDocs: number;
+  // Documentos del proveedor en el ítem, de mayor a menor monto.
+  documentos: ItemDocumento[];
+}
+
+export interface ItemDocumento {
+  folio: string;
+  tipo: string;
+  fecha: string | null;
+  // "Referencia" de la OC en Unabase (marts.finanzas_gastos.descripcion_gasto).
+  referencia: string;
+  monto: number;
 }
 
 export interface SubcategoriaNode {
@@ -235,19 +254,45 @@ export function aggregateNegocio(
   );
   const totalGastoReal = gastos.reduce((sum, g) => sum + n(g.costoempresa), 0);
 
-  // Gastos agregados por llave_item: total y nº de documentos
-  const gastoByLlave = new Map<string, { total: number; n: number }>();
+  // Gastos agregados por llave_item: total, nº de documentos y monto por proveedor
+  const gastoByLlave = new Map<
+    string,
+    { total: number; n: number; porProveedor: Map<string, ItemProveedor> }
+  >();
   for (const g of gastos) {
     const key = s(g.llave_nv);
     if (!key) continue;
     let row = gastoByLlave.get(key);
     if (!row) {
-      row = { total: 0, n: 0 };
+      row = { total: 0, n: 0, porProveedor: new Map() };
       gastoByLlave.set(key, row);
     }
-    row.total += n(g.costoempresa);
+    const monto = n(g.costoempresa);
+    row.total += monto;
     row.n += 1;
+    const proveedor = s(g.proveedor) || "Sin proveedor";
+    let prov = row.porProveedor.get(proveedor);
+    if (!prov) {
+      prov = { proveedor, monto: 0, nDocs: 0, documentos: [] };
+      row.porProveedor.set(proveedor, prov);
+    }
+    prov.monto += monto;
+    prov.nDocs += 1;
+    prov.documentos.push({
+      folio: s(g.folio),
+      tipo: s(g.doc),
+      fecha: g.fecha ? s(g.fecha) : null,
+      referencia: s(g.referencia),
+      monto,
+    });
   }
+  const proveedoresDe = (llave: string): ItemProveedor[] => {
+    const data = gastoByLlave.get(llave);
+    if (!data) return [];
+    return Array.from(data.porProveedor.values())
+      .map((p) => ({ ...p, documentos: [...p.documentos].sort((a, b) => b.monto - a.monto) }))
+      .sort((a, b) => b.monto - a.monto);
+  };
 
   // Detalle por item con su gasto real (sumado desde detalleGasto) y nº facturas.
   // En modo oficial la jerarquía viene de la tripleta del catálogo; el texto
@@ -274,6 +319,7 @@ export function aggregateNegocio(
       gastoReal,
       diferencia: presupuesto - gastoReal,
       nFacturas: data?.n ?? 0,
+      proveedores: proveedoresDe(llave),
     };
   });
 
@@ -346,6 +392,7 @@ export function aggregateNegocio(
       gastoReal: det.gastoReal,
       diferencia: det.diferencia,
       nFacturas: det.nFacturas,
+      proveedores: det.proveedores,
     });
   }
 

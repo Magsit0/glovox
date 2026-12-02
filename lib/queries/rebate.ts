@@ -28,6 +28,28 @@ export async function getRebatePorcentaje(eventoId: string): Promise<number> {
 }
 
 /**
+ * Mapa EventoID → % de rebate, para vistas multi-evento (listado del onepager).
+ * Los eventos sin fila NO están en el mapa: el caller usa REBATE_PCT_DEFAULT.
+ * Fail-soft igual que getRebatePorcentaje: si Neon falla, mapa vacío (= 55%).
+ */
+export async function getRebatePorcentajesMap(): Promise<Map<string, number>> {
+  try {
+    const rows = await db
+      .select({ eventoId: rebateConfig.eventoId, porcentaje: rebateConfig.porcentaje })
+      .from(rebateConfig);
+    const map = new Map<string, number>();
+    for (const r of rows) {
+      const pct = normalizeRebatePct(r.porcentaje);
+      if (pct != null) map.set(r.eventoId, pct);
+    }
+    return map;
+  } catch (err) {
+    console.error("[rebate] fallo leyendo rebate_config (mapa), usando default", err);
+    return new Map();
+  }
+}
+
+/**
  * Upsert del % de rebate de un evento (una fila por EventoID). `porcentaje`
  * ya viene validado/acotado por el server action.
  */

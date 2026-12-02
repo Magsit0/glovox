@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -23,13 +24,14 @@ import TopProveedoresChart from "@/components/cierre-negocio/TopProveedoresChart
 import OcStatusPanel from "@/components/cierre-negocio/OcStatusPanel";
 import ResumenKpis from "@/components/cierre-negocio/ResumenKpis";
 import EventoResumen from "@/components/cierre-negocio/EventoResumen";
+import EdicionAnteriorSection from "@/components/cierre-negocio/EdicionAnteriorSection";
+import { onepagerSinCargaDe } from "@/lib/unabase/edicionAnterior";
 import VentasSection from "@/components/cierre-negocio/VentasSection";
 import DownloadPdfButton from "@/components/cierre-negocio/DownloadPdfButton";
 import CierreTable from "@/components/cierre-negocio/CierreTable";
 import GrupoNav from "@/components/cierre-negocio/GrupoNav";
 import CierreEdgeNav, { type EdgeNeighbor } from "@/components/cierre-negocio/CierreEdgeNav";
-import MontoModeToggle from "@/components/MontoModeToggle";
-import { montoModeFrom, type MontoMode } from "@/components/montoMode";
+import MontosNetos from "@/components/MontosNetos";
 
 export const dynamic = "force-dynamic";
 
@@ -182,7 +184,6 @@ interface PageProps {
     ejecutivo?: string;
     group?: string;
     categoria?: string;
-    monto?: string;
     from?: string;
   }>;
 }
@@ -269,12 +270,11 @@ function esNegocioSeleccionable(r: NegocioRow): boolean {
   );
 }
 
-// URL de un negocio vecino, preservando el modo de montos y el `from` (para que
-// el vecino conserve el mismo contexto de área/categoría y sus propios vecinos).
-function neighborHref(neighborId: string, monto: MontoMode, from: string | undefined): string {
+// URL de un negocio vecino, preservando el `from` (para que el vecino conserve
+// el mismo contexto de área/categoría y sus propios vecinos).
+function neighborHref(neighborId: string, from: string | undefined): string {
   const params = new URLSearchParams();
   params.set("id", neighborId);
-  if (monto === "bruto") params.set("monto", monto);
   if (from) params.set("from", from);
   return `/cierre-negocio?${params.toString()}`;
 }
@@ -288,10 +288,9 @@ function neighborHref(neighborId: string, monto: MontoMode, from: string | undef
 async function computeNeighbors(args: {
   id: string;
   from: string | undefined;
-  monto: MontoMode;
   areaBucket: AreaKey | null;
 }): Promise<{ prev: EdgeNeighbor | null; next: EdgeNeighbor | null }> {
-  const { id, from, monto, areaBucket } = args;
+  const { id, from, areaBucket } = args;
   const none = { prev: null, next: null };
   const scope = neighborScope(from);
   if (!areaBucket && scope !== "global") return none;
@@ -351,7 +350,7 @@ async function computeNeighbors(args: {
   const toNeighbor = (r: NegocioRow): EdgeNeighbor => ({
     id: String(r.id),
     nombre: (r.referencia ?? "").trim() || `Negocio ${r.id}`,
-    href: neighborHref(String(r.id), monto, from),
+    href: neighborHref(String(r.id), from),
   });
 
   return {
@@ -368,9 +367,8 @@ export default async function CierreNegocioPage({ searchParams }: PageProps) {
     redirect("/?unauthorized=1");
   }
 
-  const { id, area, cliente, ejecutivo, group, categoria, monto: montoParam, from } =
-    await searchParams;
-  const monto = montoModeFrom(montoParam);
+  // Montos siempre netos (sin IVA); un ?monto=bruto de un link viejo se ignora.
+  const { id, area, cliente, ejecutivo, group, categoria, from } = await searchParams;
   const backToListado = listadoHref(from);
 
   if (!id) {
@@ -527,7 +525,7 @@ export default async function CierreNegocioPage({ searchParams }: PageProps) {
 
   let detail;
   try {
-    detail = await getNegocioDetail(id, monto);
+    detail = await getNegocioDetail(id);
   } catch (err) {
     return (
       <Shell>
@@ -536,7 +534,6 @@ export default async function CierreNegocioPage({ searchParams }: PageProps) {
           options={optionsForArea(options, areaFromUrl(from))}
           selectedId={id}
           from={from}
-          monto={monto}
         />
         <ErrorView message={errorMessage(err)} />
       </Shell>
@@ -559,7 +556,7 @@ export default async function CierreNegocioPage({ searchParams }: PageProps) {
     next: null,
   };
   try {
-    neighbors = await computeNeighbors({ id, from, monto, areaBucket: selectorBucket });
+    neighbors = await computeNeighbors({ id, from, areaBucket: selectorBucket });
   } catch {
     // Sin vecinos si el universo de negocios no está disponible.
   }
@@ -573,7 +570,7 @@ export default async function CierreNegocioPage({ searchParams }: PageProps) {
       <Shell>
         <CierreEdgeNav prev={neighbors.prev} next={neighbors.next} />
         <DetailHeading backHref={backToListado} />
-        <SelectorRow options={selectorOptions} selectedId={id} from={from} monto={monto} />
+        <SelectorRow options={selectorOptions} selectedId={id} from={from} />
         <section className="rounded-lg border border-[#E5E5E5] bg-white p-8 text-center">
           <p className="font-display text-lg font-bold text-[#333333]">
             Sin información disponible
@@ -612,17 +609,20 @@ export default async function CierreNegocioPage({ searchParams }: PageProps) {
   const rebatePorcentaje = detail.eventoId
     ? await getRebatePorcentaje(detail.eventoId)
     : null;
+  // Evento anterior a la carga de ONEPAGER (25-26): fuentes sin filas = "Sin carga".
+  const onepagerSinCarga = onepagerSinCargaDe(detail.resumen?.fechaFinanciera);
 
   return (
     <Shell>
       <CierreEdgeNav prev={neighbors.prev} next={neighbors.next} />
       <DetailHeading backHref={backToListado} />
-      <SelectorRow options={selectorOptions} selectedId={id} from={from} monto={monto} />
-      <div className="flex justify-end" data-no-print="true">
+      <SelectorRow options={selectorOptions} selectedId={id} from={from} />
+      <div className="flex items-end justify-end gap-3" data-no-print="true">
+        <MontosNetos />
         <DownloadPdfButton filename={pdfFilename} />
       </div>
       <PrintHeader negocio={detail.negocio} externalId={id} />
-      <NegocioHeader negocio={detail.negocio} externalId={id} />
+      <NegocioHeader negocio={detail.negocio} externalId={id} resumen={detail.resumen} />
       {detail.evento && (
         <EventoResumen
           evento={detail.evento}
@@ -640,10 +640,16 @@ export default async function CierreNegocioPage({ searchParams }: PageProps) {
           mesasVipDetalle={detail.mesasVipDetalle}
           mediosDetalle={detail.mediosDetalle}
           productoDetalle={detail.productoDetalle}
+          onepagerSinCarga={onepagerSinCarga}
         />
       )}
       <UnabaseHeading />
       <ResumenKpis resumen={detail.resumen} tieneInputsExternos={!!detail.evento} />
+      {detail.evento?.nombreGlovox && (
+        <Suspense fallback={null}>
+          <EdicionAnteriorSection negocioId={id} nombreGlovox={detail.evento.nombreGlovox} />
+        </Suspense>
+      )}
       <section data-pdf-section data-pdf-break-before="true" className="flex flex-col gap-6">
         <VentasSection agg={agg} ventas={detail.ventas} />
       </section>
@@ -654,13 +660,9 @@ export default async function CierreNegocioPage({ searchParams }: PageProps) {
               Gastos
             </h2>
             <span className="font-sans text-xs text-[#666666]">
-              Presupuesto vs gasto real, desglose por categoría y proveedores
-              {monto === "bruto" ? " · gasto bruto (con IVA)" : ""}
+              Presupuesto vs gasto real, desglose por categoría y proveedores · neto, sin IVA
             </span>
           </div>
-          {/* El switch aplica al GASTO documentado; las ventas ya muestran
-              neto, IVA y bruto a la vez y el presupuesto es neto por diseño. */}
-          <MontoModeToggle value={monto} />
         </header>
         <KpiRow agg={agg} />
         <CategoriaModePanel
@@ -722,6 +724,9 @@ function PrintHeader({
           )}
           <span className="font-sans text-xs text-[#999999]">
             Generado el {today}
+          </span>
+          <span className="font-sans text-xs text-[#999999]">
+            Montos netos (sin IVA), salvo donde dice «con IVA»
           </span>
         </div>
       </div>
@@ -875,18 +880,16 @@ function SelectorRow({
   options,
   selectedId,
   from,
-  monto,
 }: {
   options: Awaited<ReturnType<typeof getNegocioOptions>>;
   selectedId: string;
   from?: string;
-  monto: MontoMode;
 }) {
   return (
     <section className="flex flex-col gap-3" data-no-print="true">
       <p className="font-sans text-xs text-[#666666]">Negocio</p>
       <div className="max-w-xl">
-        <NegocioSelector options={options} selectedId={selectedId} from={from} monto={monto} />
+        <NegocioSelector options={options} selectedId={selectedId} from={from} />
       </div>
     </section>
   );

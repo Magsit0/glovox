@@ -4,12 +4,32 @@ import { useMemo, useState } from "react";
 import StandardMultiFilter from "@/components/filters/StandardMultiFilter";
 import type { VentaNegocioRow } from "@/lib/unabase/types";
 import { formatCurrency, formatNumber } from "@/lib/unabase/formatting";
+import { SortableTh, useSortable } from "@/components/cierre-negocio/sortable";
 
 interface Props {
   ventas: VentaNegocioRow[];
 }
 
 const INITIAL_LIMIT = 50;
+
+const netoDe = (v: VentaNegocioRow) =>
+  Number(v.monto_neto_atribuible ?? 0) + Number(v.monto_exento_atribuible ?? 0);
+
+type SortKey = "folio" | "tipo" | "fecha" | "cliente" | "items" | "neto" | "iva" | "total" | "estado";
+
+const SORT_GETTERS: Record<SortKey, (v: VentaNegocioRow) => string | number | null> = {
+  folio: (v) => v.folio || null,
+  tipo: (v) => v.tipo_documento_abrev || null,
+  fecha: (v) => v.fecha_emision ?? null,
+  cliente: (v) => v.cliente || null,
+  items: (v) => (Array.isArray(v.items_descripciones) ? v.items_descripciones.join(", ") : null),
+  neto: netoDe,
+  iva: (v) => Number(v.monto_iva_atribuible ?? 0),
+  total: (v) => Number(v.monto_total_atribuible ?? 0),
+  estado: (v) => v.estado || null,
+};
+
+const TH = "sticky top-0 z-10 bg-[#FAFAFA] px-4 py-3 font-medium";
 
 function formatFecha(fecha: string | null | undefined): string {
   if (!fecha) return "—";
@@ -67,6 +87,8 @@ export default function VentasDocumentsTable({ ventas }: Props) {
       return true;
     });
   }, [sorted, clienteFilter, descFilter]);
+
+  const { sorted: visibles, sort, toggle } = useSortable(filtered, SORT_GETTERS);
 
   // Totales sobre TODOS los documentos filtrados (no solo la página visible):
   // la paginación ("Mostrar N más") es solo de despliegue, no debe achicar el total.
@@ -151,15 +173,15 @@ export default function VentasDocumentsTable({ ventas }: Props) {
         <table className="w-full min-w-[960px] border-collapse">
           <thead>
             <tr className="border-b border-[#E5E5E5] bg-[#FAFAFA] text-left font-sans text-xs uppercase tracking-wide text-[#666666]">
-              <Th>Folio</Th>
-              <Th>Tipo</Th>
-              <Th>Fecha</Th>
-              <Th>Cliente</Th>
-              <Th>Ítems</Th>
-              <ThRight>Neto</ThRight>
-              <ThRight>IVA</ThRight>
-              <ThRight>Total</ThRight>
-              <Th>Estado</Th>
+              <SortableTh label="Folio" sortKey="folio" sort={sort} onSort={toggle} className={TH} />
+              <SortableTh label="Tipo" sortKey="tipo" sort={sort} onSort={toggle} className={TH} />
+              <SortableTh label="Fecha" sortKey="fecha" sort={sort} onSort={toggle} className={TH} />
+              <SortableTh label="Cliente" sortKey="cliente" sort={sort} onSort={toggle} className={TH} />
+              <SortableTh label="Ítems" sortKey="items" sort={sort} onSort={toggle} className={TH} />
+              <SortableTh label="Neto" sortKey="neto" sort={sort} onSort={toggle} align="right" className={TH} />
+              <SortableTh label="IVA" sortKey="iva" sort={sort} onSort={toggle} align="right" className={TH} />
+              <SortableTh label="Total con IVA" sortKey="total" sort={sort} onSort={toggle} align="right" className={TH} />
+              <SortableTh label="Estado" sortKey="estado" sort={sort} onSort={toggle} className={TH} />
             </tr>
           </thead>
           <tbody>
@@ -170,7 +192,7 @@ export default function VentasDocumentsTable({ ventas }: Props) {
                 </td>
               </tr>
             )}
-            {filtered.map((v, idx) => {
+            {visibles.map((v, idx) => {
               const isOverflow = !showAll && idx >= INITIAL_LIMIT;
               const docDescripciones = Array.isArray(v.items_descripciones)
                 ? v.items_descripciones
@@ -178,7 +200,7 @@ export default function VentasDocumentsTable({ ventas }: Props) {
               // Neto = afecto + exento (igual que aggregateVentas/venta_neta_documentada).
               // Documentos 100% exentos (ej. COMPROBANTE) tienen monto_neto_atribuible=0
               // pero sí venta — sin sumar el exento, Neto+IVA no calza contra el Total.
-              const neto = Number(v.monto_neto_atribuible ?? 0) + Number(v.monto_exento_atribuible ?? 0);
+              const neto = netoDe(v);
               return (
                 <tr
                   key={`${v.id_documento}-${v.folio}-${idx}`}
@@ -293,20 +315,6 @@ function TdFootRight({
     >
       {children}
     </td>
-  );
-}
-
-function Th({ children }: { children: React.ReactNode }) {
-  return (
-    <th className="sticky top-0 z-10 bg-[#FAFAFA] px-4 py-3 font-medium">{children}</th>
-  );
-}
-
-function ThRight({ children }: { children: React.ReactNode }) {
-  return (
-    <th className="sticky top-0 z-10 bg-[#FAFAFA] px-4 py-3 text-right font-medium">
-      {children}
-    </th>
   );
 }
 

@@ -11,16 +11,11 @@ interface Props {
   tieneInputsExternos: boolean;
 }
 
-// Base de cálculo del bloque "Admin y Finanzas: Unabase". Estado local al
-// componente a propósito: los 3 modos ya vienen resueltos en `resumen` (una
-// sola query), así que el switch es puramente visual — no toca la URL ni
-// dispara refetch, y por diseño no interfiere con el toggle Neto/Bruto de
-// más abajo (ese sí refetchea Gastos con otra columna en BigQuery).
-//
-// OJO: el switch sólo aplica a la fila REAL. La fila ESPERADO se queda siempre
-// en neto porque el presupuesto no tiene desglose de impuestos (es neto por
-// definición); mezclar bases ahí rompería la resta de la fila.
-type Mode = "neto" | "bruto" | "impuestos";
+// Bloque "Admin y Finanzas: Unabase", todo en NETO (sin IVA). Hasta el
+// 2-dic-2026 tenía una "Base de cálculo" Neto/Bruto/Impuestos que solo movía
+// venta facturada y gasto real: la utilidad seguía en neto y el modo Impuestos
+// mostraba una retención que no estaba en la cifra. El único bruto que queda es
+// la línea "Con IVA" bajo la venta neta, rotulada como tal.
 type Tone = "positive" | "negative" | "neutral";
 
 /** Cada utilidad (esperada y real) tiene su propio toggle $ / %. */
@@ -36,7 +31,7 @@ interface Kpi {
   subLines?: string[];
   /** Maestro Unabase vs. documentado en BQ no reconcilian (dato de calidad, no depende del modo). */
   warning?: string;
-  /** Texto de la insignia: el modo activo en la fila REAL, "Neto" fijo en ESPERADO. */
+  /** Texto de la insignia ("Neto" en todas las cards). */
   badge?: string;
   /** Nota sutil en verde — ej. qué otra cifra del dashboard debería calzar con esta. */
   hint?: string;
@@ -66,14 +61,6 @@ function marginTone(value: number): Tone {
 }
 
 const NO_RECONCILIA = "No reconcilia con lo documentado";
-
-const MODE_OPTIONS: { value: Mode; label: string; title: string }[] = [
-  { value: "neto", label: "Neto", title: "Montos netos, sin impuestos" },
-  { value: "bruto", label: "Bruto", title: "Montos con impuestos incluidos" },
-  { value: "impuestos", label: "Impuestos", title: "Solo IVA, otros impuestos y retenciones" },
-];
-
-const MODE_LABEL: Record<Mode, string> = { neto: "Neto", bruto: "Bruto", impuestos: "Impuestos" };
 
 const MARGEN_VIEW_OPTIONS: { value: MargenView; label: string; title: string }[] = [
   { value: "utilidad", label: "$", title: "Utilidad (venta − gasto)" },
@@ -131,15 +118,14 @@ function utilidadKpi(args: {
 
 function buildRows(
   resumen: NegocioResumenRow | null,
-  mode: Mode,
   tieneInputsExternos: boolean,
   margenView: Record<MargenKey, MargenView>,
 ): KpiRow[] {
-  // ───────── Fila ESPERADO (siempre neto) ─────────
+  // ───────── Fila ESPERADO ─────────
 
   // Venta neta = total de la Nota de Venta (maestro). El par neto/bruto del
-  // maestro viene limpio (venta_bruta = venta_neta × 1.19), así que el bruto y
-  // el IVA se muestran como línea secundaria en vez de tomar el switch.
+  // maestro viene limpio (venta_bruta = venta_neta × 1.19); el total con IVA va
+  // como línea secundaria, rotulado "Con IVA".
   const vNeta = resumen?.ventaNeta ?? null;
   const vBruta = resumen?.ventaBruta ?? null;
   const ventaNetaKpi: Kpi = {
@@ -148,7 +134,7 @@ function buildRows(
     caption: vNeta != null ? formatCurrency(vNeta) : undefined,
     subLines:
       vNeta != null && vBruta != null
-        ? [`Bruto ${compactCurrency(vBruta)} · IVA ${compactCurrency(vBruta - vNeta)}`]
+        ? [`Con IVA ${compactCurrency(vBruta)} (IVA ${compactCurrency(vBruta - vNeta)})`]
         : undefined,
     badge: "Neto",
     hint: tieneInputsExternos
@@ -189,86 +175,38 @@ function buildRows(
         : undefined,
   });
 
-  // ───────── Fila REAL (sigue el switch Neto/Bruto/Impuestos) ─────────
+  // ───────── Fila REAL ─────────
 
+  // Neto del maestro (ventaFacturada / gastoReal); debajo, lo documentado en
+  // BigQuery, también neto, para ver si reconcilian.
   const docsVenta = resumen?.docsVentaResumen ?? 0;
-  // Base coherente: el neto es el maestro (ventaFacturada) y el bruto se arma
-  // SUMÁNDOLE el IVA documentado (bruto = neto + IVA), no saltando a la cifra
-  // documentada. Así el bruto nunca queda por debajo del neto y neto+IVA=bruto.
   const vFact = resumen?.ventaFacturada ?? null;
-  const vIva = resumen?.ventaIvaDocumentada ?? null;
-  let ventaValue = "—";
-  let ventaSubLines: string[] | undefined;
-  if (mode === "neto") {
-    ventaValue = vFact != null ? compactCurrency(vFact) : "—";
-    ventaSubLines =
-      resumen?.ventaNetaDocumentada != null
-        ? [`Documentado ${compactCurrency(resumen.ventaNetaDocumentada)} · ${docsVenta} docs`]
-        : undefined;
-  } else if (mode === "bruto") {
-    ventaValue = vFact != null && vIva != null ? compactCurrency(vFact + vIva) : "—";
-    ventaSubLines =
-      vFact != null && vIva != null
-        ? [`Neto ${compactCurrency(vFact)} + IVA ${compactCurrency(vIva)}`]
-        : undefined;
-  } else {
-    ventaValue = vIva != null ? compactCurrency(vIva) : "—";
-    ventaSubLines =
-      vFact != null && vIva != null
-        ? [`Neto ${compactCurrency(vFact)} · Bruto ${compactCurrency(vFact + vIva)}`]
-        : undefined;
-  }
   const ventaFacturadaKpi: Kpi = {
     label: "Venta facturada",
-    value: ventaValue,
-    subLines: ventaSubLines,
+    value: vFact != null ? compactCurrency(vFact) : "—",
+    subLines:
+      resumen?.ventaNetaDocumentada != null
+        ? [`Documentado ${compactCurrency(resumen.ventaNetaDocumentada)} · ${docsVenta} docs`]
+        : undefined,
     warning: resumen?.flagVentaNoReconcilia ? NO_RECONCILIA : undefined,
-    badge: MODE_LABEL[mode],
+    badge: "Neto",
   };
 
   const lineasGasto = resumen?.lineasGasto ?? 0;
-  // Mismo criterio que Venta: neto = maestro (gastoReal); impuestos = delta
-  // documentado (bruto_doc − neto_doc = IVA + otros + retención); bruto = neto +
-  // impuestos. Coherente: bruto ≥ neto y neto + impuestos = bruto.
   const gReal = resumen?.gastoReal ?? null;
   const gNetoDoc = resumen?.gastoNetoDocumentado ?? null;
-  const gBrutoDoc = resumen?.gastoBrutoDocumentado ?? null;
-  const gImpuestos = gNetoDoc != null && gBrutoDoc != null ? gBrutoDoc - gNetoDoc : null;
-  let gastoValue = "—";
-  let gastoSubLines: string[] | undefined;
-  if (mode === "neto") {
-    gastoValue = gReal != null ? compactCurrency(gReal) : "—";
-    gastoSubLines =
-      gNetoDoc != null
-        ? [`Documentado ${compactCurrency(gNetoDoc)} · ${lineasGasto} líneas`]
-        : undefined;
-  } else if (mode === "bruto") {
-    gastoValue = gReal != null && gImpuestos != null ? compactCurrency(gReal + gImpuestos) : "—";
-    gastoSubLines =
-      gReal != null && gImpuestos != null
-        ? [`Neto ${compactCurrency(gReal)} + impuestos ${compactCurrency(gImpuestos)}`]
-        : undefined;
-  } else {
-    gastoValue = gImpuestos != null ? compactCurrency(gImpuestos) : "—";
-    gastoSubLines =
-      gImpuestos != null
-        ? [
-            `IVA ${compactCurrency(resumen?.gastoIvaDocumentado ?? 0)} · Otros ${compactCurrency(
-              resumen?.gastoOtrosImpuestosDocumentado ?? 0,
-            )} · Retención ${compactCurrency(resumen?.gastoRetencionHonorariosDocumentado ?? 0)}`,
-          ]
-        : undefined;
-  }
   const gastoRealKpi: Kpi = {
     label: "Gasto real (OC)",
-    value: gastoValue,
-    subLines: gastoSubLines,
+    value: gReal != null ? compactCurrency(gReal) : "—",
+    subLines:
+      gNetoDoc != null
+        ? [`Documentado ${compactCurrency(gNetoDoc)} · ${lineasGasto} líneas`]
+        : undefined,
     warning: resumen?.flagGastoNoReconcilia ? NO_RECONCILIA : undefined,
-    badge: MODE_LABEL[mode],
+    badge: "Neto",
   };
 
-  // La utilidad real es independiente del switch: siempre las cifras netas del
-  // maestro, para que venta facturada − gasto real cuadre a la vista.
+  // Venta facturada − gasto real, ambas netas del maestro.
   const utilidadRealKpi = utilidadKpi({
     labelUtilidad: "Utilidad real facturada",
     labelMargen: "Margen real",
@@ -301,49 +239,21 @@ function buildRows(
 }
 
 export default function ResumenKpis({ resumen, tieneInputsExternos }: Props) {
-  const [mode, setMode] = useState<Mode>("neto");
   const [margenView, setMargenView] = useState<Record<MargenKey, MargenView>>({
     esperada: "utilidad",
     real: "utilidad",
   });
-  const rows = buildRows(resumen, mode, tieneInputsExternos, margenView);
+  const rows = buildRows(resumen, tieneInputsExternos, margenView);
 
   return (
     <section data-pdf-section className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-wrap items-baseline gap-3">
-          <h2 className="font-display text-xl font-bold tracking-tight text-[#333333]">
-            Resultado del negocio
-          </h2>
-          <span className="font-sans text-xs text-[#666666]">
-            Montos totales extraídos de Unabase
-          </span>
-        </div>
-        <label className="flex flex-col gap-1" data-no-print="true">
-          <span className="font-sans text-xs text-[#666666]">Base de cálculo</span>
-          <div
-            role="group"
-            aria-label="Base de cálculo de Admin y Finanzas"
-            className="inline-flex rounded-lg border border-[#E5E5E5] bg-white p-0.5"
-          >
-            {MODE_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                title={opt.title}
-                aria-pressed={mode === opt.value}
-                onClick={() => setMode(opt.value)}
-                className={`rounded-md px-3 py-1.5 font-sans text-xs font-medium transition-colors ${
-                  mode === opt.value
-                    ? "bg-[#F0EFFE] text-[#9F99F8]"
-                    : "text-[#666666] hover:text-[#333333]"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </label>
+      <header className="flex flex-wrap items-baseline gap-3">
+        <h2 className="font-display text-xl font-bold tracking-tight text-[#333333]">
+          Resultado del negocio
+        </h2>
+        <span className="font-sans text-xs text-[#666666]">
+          Montos totales extraídos de Unabase · netos, sin IVA
+        </span>
       </header>
 
       {/* Matriz 2×3: cada fila se lee de izquierda a derecha como la resta

@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import { useRouter } from "@/lib/use-router";
 import StandardMultiFilter from "@/components/filters/StandardMultiFilter";
 import FilterConflictNotice from "@/components/filters/FilterConflictNotice";
+import MontosNetos from "@/components/MontosNetos";
 import {
   calza,
   disponibles,
@@ -15,6 +16,7 @@ import {
 } from "@/lib/filters/facetas";
 import { normalizarSeleccion } from "@/lib/filters/url";
 import type { NegocioRow } from "@/lib/unabase/types";
+import { SortableTh, useSortable } from "@/components/cierre-negocio/sortable";
 
 /**
  * Filtros del listado (regla única de lib/filters/facetas.ts):
@@ -169,16 +171,22 @@ function formatRut(rut: string): string {
 
 const COLUMNS: { key: keyof NegocioRow; label: string }[] = [
   { key: "id", label: "ID" },
+  // Fecha real del evento (categoriaEvento). La de asignación es cuándo se
+  // creó el negocio en Unabase.
+  { key: "fecha_evento", label: "F. Evento" },
   { key: "fecha_asignacion", label: "F. Asignación" },
   { key: "fecha_realizacion", label: "F. Realización" },
   { key: "referencia", label: "Nombre Negocio" },
   { key: "ejecutivo", label: "Ejecutivo" },
   { key: "area_negocio", label: "Área" },
   { key: "fecha_cierre_negocio", label: "F. Cierre" },
+  // Base de cada monto (marts.finanzas_negocios, verificado el 2-dic-2026):
+  // neto, contratada y facturada son netas; lo cobrado es lo que entró a caja,
+  // con IVA (≈ 1,19 × facturado).
   { key: "total_neto", label: "Total Neto" },
-  { key: "total_venta", label: "Total Venta" },
-  { key: "total_facturado", label: "Total Facturado" },
-  { key: "total_cobrado", label: "Total Cobrado" },
+  { key: "total_venta", label: "Total Venta (neto)" },
+  { key: "total_facturado", label: "Total Facturado (neto)" },
+  { key: "total_cobrado", label: "Total Cobrado (con IVA)" },
   { key: "updated_at", label: "Actualizado" },
 ];
 
@@ -221,6 +229,14 @@ export default function CierreTable({ rows }: { rows: NegocioRow[] }) {
   }, [universo, disp, sel]);
 
   const filtered = useMemo(() => filtrar(rows, FACETAS, sel), [rows, sel]);
+
+  // Un solo orden para las dos tablas (van fila a fila, lado a lado).
+  type SortKey = keyof NegocioRow | "dias_creacion" | "dias_sin_modificar";
+  const getters = {} as Record<SortKey, (r: NegocioRow) => string | number | null>;
+  for (const col of COLUMNS) getters[col.key] = (r) => (r[col.key] as string | number | null) ?? null;
+  getters.dias_creacion = (r) => daysSince(r.fecha_asignacion);
+  getters.dias_sin_modificar = (r) => daysSinceUpdated(r.updated_at);
+  const { sorted: visibles, sort, toggle } = useSortable<NegocioRow, SortKey>(filtered, getters);
 
   // Filtros que chocan entre sí cuando la combinación no deja ningún negocio.
   // Sin filas de entrada no hay conflicto que explicar: la tabla dice "Sin resultados".
@@ -353,6 +369,9 @@ export default function CierreTable({ rows }: { rows: NegocioRow[] }) {
               Limpiar filtros
             </button>
           )}
+          <div className="ml-auto">
+            <MontosNetos />
+          </div>
         </div>
         <FilterConflictNotice
           conflicts={conflictos}
@@ -366,12 +385,14 @@ export default function CierreTable({ rows }: { rows: NegocioRow[] }) {
             <thead>
               <tr className="border-b border-[#E5E5E5] bg-[#FAFAFA]">
                 {COLUMNS.map((col) => (
-                  <th
+                  <SortableTh
                     key={col.key}
-                    className="whitespace-nowrap px-4 py-3 text-left font-medium text-[#666666]"
-                  >
-                    {col.label}
-                  </th>
+                    label={col.label}
+                    sortKey={col.key as SortKey}
+                    sort={sort}
+                    onSort={toggle}
+                    className="whitespace-nowrap px-4 py-3 font-medium text-[#666666]"
+                  />
                 ))}
               </tr>
             </thead>
@@ -386,7 +407,7 @@ export default function CierreTable({ rows }: { rows: NegocioRow[] }) {
                   </td>
                 </tr>
               ) : (
-                filtered.map((row) => (
+                visibles.map((row) => (
                   <tr
                     key={row.id}
                     role="button"
@@ -401,7 +422,7 @@ export default function CierreTable({ rows }: { rows: NegocioRow[] }) {
                         key={col.key}
                         className="whitespace-nowrap px-4 py-3 text-[#333333]"
                       >
-                        {row[col.key] ?? "—"}
+                        {row[col.key] === "" ? "—" : (row[col.key] ?? "—")}
                       </td>
                     ))}
                   </tr>
@@ -415,12 +436,20 @@ export default function CierreTable({ rows }: { rows: NegocioRow[] }) {
           <table className="font-sans text-sm">
             <thead>
               <tr className="border-b border-[#E5E5E5] bg-[#FAFAFA]">
-                <th className="whitespace-nowrap px-4 py-3 text-left font-medium text-[#666666]">
-                  Días desde creación
-                </th>
-                <th className="whitespace-nowrap px-4 py-3 text-left font-medium text-[#666666]">
-                  Días sin modificación
-                </th>
+                <SortableTh
+                  label="Días desde creación"
+                  sortKey={"dias_creacion" as SortKey}
+                  sort={sort}
+                  onSort={toggle}
+                  className="whitespace-nowrap px-4 py-3 font-medium text-[#666666]"
+                />
+                <SortableTh
+                  label="Días sin modificación"
+                  sortKey={"dias_sin_modificar" as SortKey}
+                  sort={sort}
+                  onSort={toggle}
+                  className="whitespace-nowrap px-4 py-3 font-medium text-[#666666]"
+                />
               </tr>
             </thead>
             <tbody>
@@ -429,7 +458,7 @@ export default function CierreTable({ rows }: { rows: NegocioRow[] }) {
                   <td className="px-4 py-8 text-center text-[#666666]">—</td>
                 </tr>
               ) : (
-                filtered.map((row) => {
+                visibles.map((row) => {
                   const days = daysSince(row.fecha_asignacion);
                   return (
                     <tr

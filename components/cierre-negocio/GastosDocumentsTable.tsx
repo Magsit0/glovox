@@ -2,14 +2,49 @@
 
 import { useMemo, useState } from "react";
 import StandardMultiFilter from "@/components/filters/StandardMultiFilter";
+import FilterConflictNotice from "@/components/filters/FilterConflictNotice";
+import {
+  disponibles,
+  enConflicto,
+  filtrar,
+  opcionesVisibles,
+  type Faceta,
+} from "@/lib/filters/facetas";
 import type { DetalleGastoRow } from "@/lib/unabase/types";
 import { formatCurrency, formatNumber } from "@/lib/unabase/formatting";
+import { SortableTh, useSortable } from "@/components/cierre-negocio/sortable";
 
 interface Props {
   gastos: DetalleGastoRow[];
 }
 
 const INITIAL_LIMIT = 50;
+
+type FiltroKey = "proveedor" | "categoria" | "subcategoria";
+
+const FILTRO_LABEL: Record<FiltroKey, string> = {
+  proveedor: "Proveedor",
+  categoria: "Categoría",
+  subcategoria: "Subcategoría",
+};
+
+// Categoría → Subcategoría es jerarquía de un solo sentido: elegir una
+// subcategoría no le esconde opciones a Categoría.
+const FACETAS: Faceta<DetalleGastoRow>[] = [
+  { key: "proveedor", valores: (g) => (g.proveedor ?? "").trim() },
+  { key: "categoria", valores: (g) => (g.item_categoria ?? "").trim(), ignora: ["subcategoria"] },
+  { key: "subcategoria", valores: (g) => (g.item_sub_categoria ?? "").trim() },
+];
+
+function valoresUnicos(gastos: DetalleGastoRow[], key: FiltroKey): string[] {
+  const faceta = FACETAS.find((f) => f.key === key)!;
+  const set = new Set<string>();
+  for (const g of gastos) {
+    const v = faceta.valores(g);
+    if (typeof v === "string" && v) set.add(v);
+  }
+  return Array.from(set).sort((a, b) => a.localeCompare(b, "es"));
+}
 
 function formatFecha(fecha: string | null | undefined): string {
   if (!fecha) return "—";
@@ -20,8 +55,15 @@ function formatFecha(fecha: string | null | undefined): string {
 
 export default function GastosDocumentsTable({ gastos }: Props) {
   const [showAll, setShowAll] = useState(false);
-  const [proveedorFilter, setProveedorFilter] = useState<Set<string>>(new Set());
-  const [categoriaFilter, setCategoriaFilter] = useState<Set<string>>(new Set());
+  const [seleccion, setSeleccion] = useState<Record<FiltroKey, Set<string>>>({
+    proveedor: new Set(),
+    categoria: new Set(),
+    subcategoria: new Set(),
+  });
+
+  function setFiltro(key: FiltroKey, next: Set<string>) {
+    setSeleccion((prev) => ({ ...prev, [key]: next }));
+  }
 
   const sorted = useMemo(() => {
     return [...gastos].sort((a, b) => {
@@ -32,35 +74,42 @@ export default function GastosDocumentsTable({ gastos }: Props) {
     });
   }, [gastos]);
 
-  const proveedores = useMemo(() => {
-    const set = new Set<string>();
-    for (const g of gastos) {
-      const p = (g.proveedor ?? "").trim();
-      if (p) set.add(p);
-    }
-    return Array.from(set).sort();
-  }, [gastos]);
+  const todas = useMemo(
+    () => ({
+      proveedor: valoresUnicos(gastos, "proveedor"),
+      categoria: valoresUnicos(gastos, "categoria"),
+      subcategoria: valoresUnicos(gastos, "subcategoria"),
+    }),
+    [gastos],
+  );
 
-  const categorias = useMemo(() => {
-    const set = new Set<string>();
-    for (const g of gastos) {
-      const c = (g.item_categoria ?? "").trim();
-      if (c) set.add(c);
-    }
-    return Array.from(set).sort();
-  }, [gastos]);
+  const disp = useMemo(() => disponibles(gastos, FACETAS, seleccion), [gastos, seleccion]);
 
-  const filtered = useMemo(() => {
-    return sorted.filter((g) => {
-      if (proveedorFilter.size > 0 && !proveedorFilter.has((g.proveedor ?? "").trim())) {
-        return false;
-      }
-      if (categoriaFilter.size > 0 && !categoriaFilter.has((g.item_categoria ?? "").trim())) {
-        return false;
-      }
-      return true;
-    });
-  }, [sorted, proveedorFilter, categoriaFilter]);
+  const filtered = useMemo(() => filtrar(sorted, FACETAS, seleccion), [sorted, seleccion]);
+
+  // Con categoría o subcategoría elegida, la columna muestra la subcategoría
+  // (y ordena por ella).
+  const categoriaSeleccionada = seleccion.categoria.size > 0 || seleccion.subcategoria.size > 0;
+  const { sorted: visibles, sort, toggle } = useSortable(filtered, {
+    folio: (g: DetalleGastoRow) => g.folio || null,
+    doc: (g: DetalleGastoRow) => g.doc || null,
+    fecha: (g: DetalleGastoRow) => g.fecha ?? null,
+    proveedor: (g: DetalleGastoRow) => g.proveedor || null,
+    categoria: (g: DetalleGastoRow) =>
+      (categoriaSeleccionada ? g.item_sub_categoria : g.item_categoria) || null,
+    item: (g: DetalleGastoRow) => g.item_nombre || null,
+    monto: (g: DetalleGastoRow) => Number(g.costoempresa ?? 0),
+    estado: (g: DetalleGastoRow) => g.estado || null,
+  });
+
+  const conflictos = useMemo(
+    () =>
+      enConflicto(gastos, FACETAS, seleccion).map((key) => ({
+        key,
+        label: FILTRO_LABEL[key as FiltroKey].toLowerCase(),
+      })),
+    [gastos, seleccion],
+  );
 
   const totalMonto = useMemo(
     () => filtered.reduce((sum, g) => sum + Number(g.costoempresa ?? 0), 0),
@@ -81,8 +130,7 @@ export default function GastosDocumentsTable({ gastos }: Props) {
   }
 
   const hiddenCount = showAll ? 0 : Math.max(0, filtered.length - INITIAL_LIMIT);
-  const categoriaSeleccionada = categoriaFilter.size > 0;
-  const isFiltered = proveedorFilter.size > 0 || categoriaSeleccionada;
+  const isFiltered = Object.values(seleccion).some((s) => s.size > 0);
 
   return (
     <article className="flex flex-col gap-3 rounded-lg border border-[#E5E5E5] bg-white p-6">
@@ -98,35 +146,42 @@ export default function GastosDocumentsTable({ gastos }: Props) {
       </header>
 
       <div className="flex flex-wrap items-center gap-4" data-no-print="true">
-        <StandardMultiFilter
-          label="Proveedor"
-          selected={proveedorFilter}
-          onChange={setProveedorFilter}
-          options={proveedores.map((p) => ({ value: p, label: p }))}
-          allLabel="Todos"
-          searchPlaceholder="Buscar proveedor..."
-        />
-        <StandardMultiFilter
-          label="Categoría"
-          selected={categoriaFilter}
-          onChange={setCategoriaFilter}
-          options={categorias.map((c) => ({ value: c, label: c }))}
-          allLabel="Todas"
-          searchPlaceholder="Buscar categoría..."
-        />
+        {(["proveedor", "categoria", "subcategoria"] as const).map((key) => (
+          <StandardMultiFilter
+            key={key}
+            label={FILTRO_LABEL[key]}
+            selected={seleccion[key]}
+            onChange={(next) => setFiltro(key, next)}
+            options={opcionesVisibles(todas[key], disp[key], seleccion[key]).map((v) => ({
+              value: v,
+              label: v,
+            }))}
+            available={disp[key]}
+            allLabel={key === "proveedor" ? "Todos" : "Todas"}
+            searchPlaceholder={`Buscar ${FILTRO_LABEL[key].toLowerCase()}...`}
+          />
+        ))}
         {isFiltered && (
           <button
             type="button"
-            onClick={() => {
-              setProveedorFilter(new Set());
-              setCategoriaFilter(new Set());
-            }}
+            onClick={() =>
+              setSeleccion({ proveedor: new Set(), categoria: new Set(), subcategoria: new Set() })
+            }
             className="font-sans text-xs text-[#666666] transition-colors hover:text-[#333333]"
           >
             Limpiar filtros
           </button>
         )}
       </div>
+
+      {conflictos.length > 0 && (
+        <div data-no-print="true">
+          <FilterConflictNotice
+            conflicts={conflictos}
+            onClear={(key) => setFiltro(key as FiltroKey, new Set())}
+          />
+        </div>
+      )}
 
       <div
         className="max-h-[480px] overflow-auto print:max-h-none print:overflow-visible"
@@ -135,14 +190,20 @@ export default function GastosDocumentsTable({ gastos }: Props) {
         <table className="w-full min-w-[960px] border-collapse">
           <thead>
             <tr className="border-b border-[#E5E5E5] bg-[#FAFAFA] text-left font-sans text-xs uppercase tracking-wide text-[#666666]">
-              <Th>Folio</Th>
-              <Th>Doc</Th>
-              <Th>Fecha</Th>
-              <Th>Proveedor</Th>
-              <Th>{categoriaSeleccionada ? "Subcategoría" : "Categoría"}</Th>
-              <Th>Item</Th>
-              <ThRight>Monto</ThRight>
-              <Th>Estado</Th>
+              <SortableTh label="Folio" sortKey="folio" sort={sort} onSort={toggle} className={TH} />
+              <SortableTh label="Doc" sortKey="doc" sort={sort} onSort={toggle} className={TH} />
+              <SortableTh label="Fecha" sortKey="fecha" sort={sort} onSort={toggle} className={TH} />
+              <SortableTh label="Proveedor" sortKey="proveedor" sort={sort} onSort={toggle} className={TH} />
+              <SortableTh
+                label={categoriaSeleccionada ? "Subcategoría" : "Categoría"}
+                sortKey="categoria"
+                sort={sort}
+                onSort={toggle}
+                className={TH}
+              />
+              <SortableTh label="Item" sortKey="item" sort={sort} onSort={toggle} className={TH} />
+              <SortableTh label="Monto neto" sortKey="monto" sort={sort} onSort={toggle} align="right" className={TH} />
+              <SortableTh label="Estado" sortKey="estado" sort={sort} onSort={toggle} className={TH} />
             </tr>
           </thead>
           <tbody>
@@ -153,7 +214,7 @@ export default function GastosDocumentsTable({ gastos }: Props) {
                 </td>
               </tr>
             )}
-            {filtered.map((g, idx) => {
+            {visibles.map((g, idx) => {
               const isOverflow = !showAll && idx >= INITIAL_LIMIT;
               return (
                 <tr
@@ -226,19 +287,7 @@ export default function GastosDocumentsTable({ gastos }: Props) {
   );
 }
 
-function Th({ children }: { children: React.ReactNode }) {
-  return (
-    <th className="sticky top-0 z-10 bg-[#FAFAFA] px-4 py-3 font-medium">{children}</th>
-  );
-}
-
-function ThRight({ children }: { children: React.ReactNode }) {
-  return (
-    <th className="sticky top-0 z-10 bg-[#FAFAFA] px-4 py-3 text-right font-medium">
-      {children}
-    </th>
-  );
-}
+const TH = "sticky top-0 z-10 bg-[#FAFAFA] px-4 py-3 font-medium";
 
 function Td({
   children,

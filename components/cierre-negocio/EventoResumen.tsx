@@ -27,6 +27,9 @@ interface Props {
   mesasVipDetalle: IngresoDetalleRow[];
   mediosDetalle: IngresoDetalleRow[];
   productoDetalle: IngresoDetalleRow[];
+  /** El evento es anterior a la carga en ONEPAGER (temporada 25-26): una
+   *  fuente sin filas es "sin carga", no $0. */
+  onepagerSinCarga?: boolean;
 }
 
 // Los inputs externos se muestran NETOS como número principal, con el IVA y el
@@ -59,7 +62,11 @@ interface Metric {
   extra?: React.ReactNode;
   /** Detalle por cliente (neto) — muestra una nube en hover si tiene filas. */
   detalle?: IngresoDetalleRow[];
+  /** Sin dato cargado: el valor se pinta atenuado. */
+  sinCarga?: boolean;
 }
+
+const SIN_CARGA = "Sin carga";
 
 // Métrica a partir de un monto BRUTO (tickets, FF&BB): el neto se deriva
 // ÷(1+IVA) y el IVA es la diferencia.
@@ -85,7 +92,11 @@ function onepagerMetric(
   bruto: number | null,
   source: string,
   detalle?: IngresoDetalleRow[],
+  sinCarga = false,
 ): Metric {
+  if (sinCarga) {
+    return { label, neto: SIN_CARGA, source: "Temporada sin cargar en ONEPAGER", sinCarga: true };
+  }
   const hasIva =
     bruto != null && neto != null && Math.round(bruto) !== Math.round(neto);
   return {
@@ -96,6 +107,20 @@ function onepagerMetric(
     source,
     detalle,
   };
+}
+
+/** Nombre de cada fuente del ONEPAGER dentro de una frase. */
+const NOMBRE_FUENTE: Record<string, string> = {
+  "Ingresos marcas": "marcas",
+  "Mesas VIP": "mesas VIP",
+  Medios: "medios",
+  Producto: "producto",
+};
+
+/** "a", "a y b", "a, b y c". */
+function listaY(items: string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} y ${items[items.length - 1]}`;
 }
 
 const DETALLE_MAX_ROWS = 12;
@@ -153,7 +178,11 @@ function MetricCard({ m }: { m: Metric }) {
       }`}
     >
       <p className="font-sans text-xs text-[#666666]">{m.label}</p>
-      <p className="mt-2 font-display text-4xl font-bold leading-none tracking-tight text-[#333333]">
+      <p
+        className={`mt-2 font-display font-bold leading-none tracking-tight ${
+          m.sinCarga ? "text-2xl text-[#999999]" : "text-4xl text-[#333333]"
+        }`}
+      >
         {m.neto}
       </p>
       {(m.iva || m.total) && (
@@ -166,7 +195,7 @@ function MetricCard({ m }: { m: Metric }) {
           {m.iva && m.total && <span className="text-[#999999]">{"  ·  "}</span>}
           {m.total && (
             <>
-              <span className="text-[#999999]">Total</span> {m.total}
+              <span className="text-[#999999]">Con IVA</span> {m.total}
             </>
           )}
         </p>
@@ -196,6 +225,7 @@ export default function EventoResumen({
   mesasVipDetalle,
   mediosDetalle,
   productoDetalle,
+  onepagerSinCarga = false,
 }: Props) {
   const [valorMode, setValorMode] = useState<ValorMode>("total");
   const asistentes = evento.totalAsistentes;
@@ -277,7 +307,7 @@ export default function EventoResumen({
         {cargoBruto != null && (
           <span className="font-sans text-xs text-[#999999]">
             Cargo por servicio {compactCurrency(netoDe(cargoBruto))} neto ·{" "}
-            {compactCurrency(cargoBruto)} total
+            {compactCurrency(cargoBruto)} con IVA
           </span>
         )}
       </div>
@@ -290,13 +320,22 @@ export default function EventoResumen({
     rebateMetric,
     brutoMetric("Venta FF&BB", fBruto, "desde OnFire"),
   ];
-  // Fila de abajo: los 4 inputs imputados en el ONEPAGER.
+  // Fila de abajo: los 4 inputs imputados en el ONEPAGER. En un evento anterior
+  // a la carga, una fuente sin filas es "Sin carga" (no sabemos si fue $0).
+  const sinFilas = (detalle: IngresoDetalleRow[]) => onepagerSinCarga && detalle.length === 0;
   const ingresosOnepager: Metric[] = [
-    onepagerMetric("Ingresos marcas", marcaNeto, marcaBruto, "desde ONEPAGER", marcaDetalle),
-    onepagerMetric("Mesas VIP", mesasVipNetoEsc, mesasVipBrutoEsc, "desde ONEPAGER", mesasVipDetalle),
-    onepagerMetric("Medios", mediosNetoEsc, mediosBrutoEsc, "desde ONEPAGER", mediosDetalle),
-    onepagerMetric("Producto", productoNetoEsc, productoBrutoEsc, "desde ONEPAGER", productoDetalle),
+    onepagerMetric("Ingresos marcas", marcaNeto, marcaBruto, "desde ONEPAGER", marcaDetalle, sinFilas(marcaDetalle)),
+    onepagerMetric("Mesas VIP", mesasVipNetoEsc, mesasVipBrutoEsc, "desde ONEPAGER", mesasVipDetalle, sinFilas(mesasVipDetalle)),
+    onepagerMetric("Medios", mediosNetoEsc, mediosBrutoEsc, "desde ONEPAGER", mediosDetalle, sinFilas(mediosDetalle)),
+    onepagerMetric("Producto", productoNetoEsc, productoBrutoEsc, "desde ONEPAGER", productoDetalle, sinFilas(productoDetalle)),
   ];
+  const fuentesSinCarga = ingresosOnepager
+    .filter((m) => m.sinCarga)
+    .map((m) => NOMBRE_FUENTE[m.label] ?? m.label);
+  const formula =
+    fuentesSinCarga.length > 0
+      ? `Sin ${listaY(fuentesSinCarga)}: la temporada no está cargada en ONEPAGER`
+      : "Tickets + Rebate + FF&BB + Marcas + Mesas VIP + Medios + Producto";
 
   return (
     <section data-pdf-section className="flex flex-col gap-4">
@@ -322,6 +361,9 @@ export default function EventoResumen({
                 {evento.categoriaEvento}
               </span>
             )}
+            <span className="font-sans text-xs text-[#666666]">
+              Cifras grandes netas (sin IVA); debajo, su IVA y el total con IVA
+            </span>
           </div>
           {hasAsistentes && (
             <label className="flex flex-col gap-1" data-no-print="true">
@@ -380,18 +422,16 @@ export default function EventoResumen({
         {/* Spotlight KPI (docs/STYLE_DASHBOARD.md): única card con relleno de
             marca sólido en esta vista, para que el total destaque del resto. */}
         <article className="flex h-full flex-col justify-center rounded-xl bg-[#9F99F8] p-8 lg:col-span-1">
-          <p className="font-sans text-xs text-white/80">Total ingresos</p>
+          <p className="font-sans text-xs text-white/80">Total ingresos netos</p>
           <p className="mt-2 font-display text-5xl font-bold leading-none tracking-tight text-white">
             {compactCurrency(totalNeto)}
           </p>
           <p className="mt-4 font-sans text-sm text-white/80">
             IVA {compactCurrency(totalBruto - totalNeto)}
             {"  ·  "}
-            Total {compactCurrency(totalBruto)}
+            Con IVA {compactCurrency(totalBruto)}
           </p>
-          <p className="mt-4 font-sans text-xs text-white/80">
-            Tickets + Rebate + FF&BB + Marcas + Mesas VIP + Medios + Producto
-          </p>
+          <p className="mt-4 font-sans text-xs text-white/80">{formula}</p>
           {totalNeto > 0 && (
             <div className="mt-6 border-t border-white/20 pt-6">
               <p className="mb-3 font-sans text-xs text-white/80">

@@ -1,3 +1,4 @@
+import type { FuenteFecha } from "@/lib/unabase/dates";
 export type RawRow = Record<string, unknown>;
 
 export interface BusinessRow {
@@ -10,6 +11,11 @@ export interface BusinessRow {
   estado: string;
   fechaNegocio: string;
   fechaAsignacion: string;
+  /** Fecha real del evento (categoriaEvento) o "Sin dato". */
+  fechaEvento: string;
+  /** Fecha del negocio: evento → realización → asignación (YYYY-MM-DD). */
+  fecha: string;
+  fechaFuente: FuenteFecha | null;
   principalCliente: string;
   ingreso: number;
   ingresoProrrateado: number;
@@ -28,6 +34,13 @@ export interface BusinessRow {
   desviacion: number;
   margenPct: number;
   topCategoria: string;
+  /** Estado de cierre, del maestro de negocios (sumado si la fila junta varios). */
+  comprasCerradas: boolean;
+  gastoRealMaestro: number;
+  gastoPorJustificar: number;
+  /** Venta neta y facturada del maestro, siempre netas (no siguen el switch). */
+  ventaNetaMaestro: number;
+  facturadoMaestro: number;
 }
 
 export interface ExpenseRow {
@@ -50,9 +63,10 @@ export interface ExpenseRow {
   facturado: number;
   asistentes: number;
   fechaAsignacion: string;
-  // Fecha de realización del negocio (puede ser "Sin dato"). La pestaña
-  // "Análisis financiero" imputa por esta fecha, con fallback a fechaAsignacion.
+  // Fecha de realización del negocio (puede ser "Sin dato").
   fechaNegocio: string;
+  /** Fecha del negocio: evento → realización → asignación (YYYY-MM-DD). */
+  fecha: string;
 }
 
 // Gasto de estructura GLOVOX (pestaña "Análisis financiero" de /cierre-mensual):
@@ -61,6 +75,11 @@ export interface ExpenseRow {
 export interface EstructuraMensualRow {
   mes: string; // YYYY-MM
   gasto: number; // neto
+  /**
+   * Gasto del mes por categoría oficial. SOLO llega a quien tiene acceso a
+   * /interno (el endpoint lo quita para el resto): incluye sueldos.
+   */
+  categorias?: Record<string, number>;
 }
 
 export interface FilterDefinition {
@@ -75,7 +94,8 @@ export interface EventStat {
   eventName: string;
   nombreGlovox: string;
   estado: string;
-  fechaAsignacion: string;
+  /** Fecha del negocio (evento → realización → asignación). */
+  fecha: string;
   asistentes: number;
   gasto: number;
   presupuesto: number;
@@ -94,6 +114,8 @@ export interface NegocioRow {
   fecha_cierre_negocio: string;
   fecha_emision_oc_cliente: string;
   fecha_realizacion: string;
+  /** Fecha real del evento (categoriaEvento), "" si no tiene evento. */
+  fecha_evento: string;
   folio: string;
   id: string;
   nro_oc_cliente: string;
@@ -259,6 +281,14 @@ export interface NegocioResumenRow {
   utilidadFinal: number | null;
   flagVentaNoReconcilia: boolean | null;
   flagGastoNoReconcilia: boolean | null;
+  /** Gasto real aún sin justificar (maestro, neto). */
+  gastoPorJustificar: number | null;
+  /** "true" / "false" (compras_cerradas del maestro). */
+  comprasCerradas: string | null;
+  /** Estado de la nota de venta en Unabase, en mayúsculas ("CERRADO", "EN PROCESO"). */
+  estadoNv: string | null;
+  /** Fecha de realización (o de asignación si falta), "YYYY-MM-DD". */
+  fechaFinanciera: string | null;
 }
 
 export interface DocVentaRow {

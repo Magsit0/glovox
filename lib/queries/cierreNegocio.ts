@@ -35,16 +35,6 @@ const VENTAS = `\`${P}.marts.finanzas_ventas\``;
 const CIERRE_EVENTOS = `\`${P}.ticketsAndAABB.cierreEventos\``;
 const CATEGORIA_EVENTO = `\`${P}.glovox.categoriaEvento\``;
 
-export type MontoMode = "neto" | "bruto";
-
-/** Columna de gasto por modo (switch neto/bruto). Mapa fijo: NUNCA interpolar
- *  input del usuario. Las ventas no necesitan modo: la UI ya muestra neto, IVA
- *  y bruto a la vez (ventaBrutaNeta / ivaTotal / ventaBrutaTotal). */
-const GASTO_COL: Record<MontoMode, string> = {
-  neto: "IFNULL(gasto_neto, 0)",
-  bruto: "gasto_bruto",
-};
-
 // Filtro común de ventas: documentos vivos del negocio. `incluir_en_venta`
 // (= NOT anulado AND NOT nota de crédito/débito) es el mismo predicado que
 // antes se replicaba acá con LIKEs sobre tipo_documento.
@@ -88,7 +78,7 @@ function serialize(row: Record<string, unknown>): Record<string, unknown> {
 function withTimeout<T>(p: Promise<T>, ms = QUERY_TIMEOUT_MS): Promise<T> {
   const timeoutPromise = new Promise<never>((_, reject) =>
     setTimeout(
-      () => reject(new Error(`BigQuery tardó demasiado (>${Math.floor(ms / 1000)}s). Intentá de nuevo.`)),
+      () => reject(new Error(`BigQuery tardó demasiado (>${Math.floor(ms / 1000)}s). Intenta de nuevo.`)),
       ms,
     ),
   );
@@ -221,9 +211,10 @@ const ITEMS_SQL = `
     AND NOT es_interno_glovox
 `;
 
-// Gastos documentados del negocio. `costoempresa` conserva el nombre histórico
-// pero su valor depende del switch neto/bruto (gasto_neto | gasto_bruto).
-const gastosSql = (monto: MontoMode) => `
+// Gastos documentados del negocio. `costoempresa` conserva el nombre histórico;
+// su valor es el gasto NETO (sin IVA), igual que el presupuesto contra el que se
+// compara. Hasta el 2-dic-2026 había un switch que lo cambiaba a bruto.
+const GASTOS_SQL = `
   SELECT
     CAST(negocio_id AS STRING) AS negocio,
     CAST(gasto_id AS STRING) AS id,
@@ -238,7 +229,7 @@ const gastosSql = (monto: MontoMode) => `
     estado_documento AS estado,
     CAST(validado AS STRING) AS validado,
     CAST(NOT incluir_en_totales AS STRING) AS excluir_gasto,
-    ${GASTO_COL[monto]} AS costoempresa,
+    IFNULL(gasto_neto, 0) AS costoempresa,
     categoria_raw AS item_categoria,
     subcategoria_raw AS item_sub_categoria,
     item_nombre,
@@ -299,7 +290,14 @@ const RESUMEN_SQL = `
     SAFE_CAST(utilidad_real AS FLOAT64) AS utilidadReal,
     SAFE_CAST(utilidad_final AS FLOAT64) AS utilidadFinal,
     flag_venta_no_reconcilia AS flagVentaNoReconcilia,
-    flag_gasto_no_reconcilia AS flagGastoNoReconcilia
+    flag_gasto_no_reconcilia AS flagGastoNoReconcilia,
+    -- Estado de cierre del negocio (etiqueta Preliminar / Final del encabezado).
+    SAFE_CAST(gasto_por_justificar AS FLOAT64) AS gastoPorJustificar,
+    LOWER(CAST(compras_cerradas AS STRING)) AS comprasCerradas,
+    UPPER(TRIM(estadonv)) AS estadoNv,
+    -- Fecha del negocio: la del evento (categoriaEvento) → realización →
+    -- asignación (= creación en Unabase). Misma regla que /cierre-mensual.
+    CAST(COALESCE(fecha_evento, fecha_realizacion, fecha_asignacion) AS STRING) AS fechaFinanciera
   FROM ${NEGOCIOS}
   WHERE CAST(negocio_id AS STRING) = @id
     AND NOT es_interno_glovox
@@ -329,12 +327,9 @@ const VENTAS_SQL = `
   ORDER BY fecha_emision DESC, folio DESC
 `;
 
-export async function getNegocioDetail(
-  externalId: string,
-  monto: MontoMode = "neto",
-): Promise<NegocioDetail> {
+export async function getNegocioDetail(externalId: string): Promise<NegocioDetail> {
   const now = Date.now();
-  const cacheKey = `${externalId}|${monto}`;
+  const cacheKey = externalId;
   const cached = detailCache.get(cacheKey);
   if (cached && now - cached.timestamp < CACHE_TTL_MS) {
     return cached.data;
@@ -342,7 +337,7 @@ export async function getNegocioDetail(
 
   const [itemsRaw, gastosRaw, ventasRaw, ventasAggRaw, resumenRaw, options] = await Promise.all([
     withTimeout(query<Record<string, unknown>>(ITEMS_SQL, { id: externalId })),
-    withTimeout(query<Record<string, unknown>>(gastosSql(monto), { id: externalId })),
+    withTimeout(query<Record<string, unknown>>(GASTOS_SQL, { id: externalId })),
     withTimeout(query<Record<string, unknown>>(VENTAS_SQL, { id: externalId })),
     withTimeout(query<Record<string, unknown>>(VENTAS_AGGREGATE_SQL, { id: externalId })),
     withTimeout(query<Record<string, unknown>>(RESUMEN_SQL, { id: externalId })),
@@ -478,6 +473,43 @@ export async function getCategoriaEventoMap(): Promise<Map<string, string>> {
   }
   categoriaEventoCache = { data: map, timestamp: now };
   return map;
+}
+
+// Edición anterior de un evento (ver lib/unabase/edicionAnterior.ts): el
+// negocio de producción cuyo EventoID tiene ese NombreGlovox. Solo si es uno:
+// un EventoID con varios negocios (GLO042) no tiene un cierre único.
+const EDICION_SQL = `
+  SELECT DISTINCT
+    CAST(n.negocio_id AS STRING) AS negocioId,
+    CAST(c.EventoID AS STRING) AS eventoId
+  FROM ${CATEGORIA_EVENTO} c
+  JOIN ${NEGOCIOS} n
+    ON UPPER(SUBSTR(TRIM(n.referencia), 1, 6)) = UPPER(CAST(c.EventoID AS STRING))
+  WHERE TRIM(CAST(c.NombreGlovox AS STRING)) = @nombre
+    AND LOWER(n.estado) <> 'cotizacion'
+    AND LOWER(n.estadonv) <> 'nulo'
+    AND LOWER(TRIM(n.area_negocio)) = '${AREA_PRODUCCION}'
+    AND NOT n.es_interno_glovox
+`;
+
+const edicionCache = new Map<string, { data: { negocioId: string; eventoId: string } | null; timestamp: number }>();
+
+export async function getNegocioDeEdicion(
+  nombreGlovox: string,
+): Promise<{ negocioId: string; eventoId: string } | null> {
+  const now = Date.now();
+  const cached = edicionCache.get(nombreGlovox);
+  if (cached && now - cached.timestamp < CACHE_TTL_MS) return cached.data;
+  const rows = await withTimeout(
+    query<Record<string, unknown>>(EDICION_SQL, { nombre: nombreGlovox }),
+  );
+  const unicos = new Set(rows.map((r) => String(r.negocioId)));
+  const data =
+    unicos.size === 1
+      ? { negocioId: String(rows[0].negocioId), eventoId: String(rows[0].eventoId).toUpperCase() }
+      : null;
+  edicionCache.set(nombreGlovox, { data, timestamp: now });
+  return data;
 }
 
 export function invalidateCierreNegocioCache(externalId?: string): void {

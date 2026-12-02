@@ -78,7 +78,7 @@ export default function VentasSection({ agg, ventas }: Props) {
           caption={formatCurrency(v.ivaTotal)}
         />
         <MiniCard
-          label="Venta total c/IVA"
+          label="Venta total con IVA"
           value={compactCurrency(v.ventaBrutaTotal)}
           caption={formatCurrency(v.ventaBrutaTotal)}
         />
