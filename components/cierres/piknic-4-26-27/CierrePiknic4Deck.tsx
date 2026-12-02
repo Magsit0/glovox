@@ -387,7 +387,9 @@ export default function CierrePiknic4Deck({
           compraron (reparte el gasto entre todos, no es atribución; sin Google). «Antes de 3 semanas» = 21 días o más antes del evento.
           Piknic 1 y 3 = cifras publicadas en el cierre del Piknic 3 (8-oct); ahí
           las personas que entraron descuentan menos upgrades: con la regla del Piknic 4 serían
-          3.104 y 3.021. Esta temporada no hubo Piknic 2.
+          3.104 y 3.021. Piknic 4: personas según el reporte de validación de
+          PuntoTicket (4.273 ingresados menos 131 upgrades), porque nuestra base
+          llegó incompleta. Esta temporada no hubo Piknic 2.
         </Source>
       </Slide>
 
@@ -466,7 +468,7 @@ export default function CierrePiknic4Deck({
       >
         <SlideTitle>
           En una hora, de {INGRESO_RESUMEN.horaPunta}, entró el{" "}
-          {INGRESO_RESUMEN.horaPuntaPct} del público
+          {INGRESO_RESUMEN.horaPuntaPct} de los escaneos con hora
         </SlideTitle>
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
           <Kpi
@@ -496,7 +498,9 @@ export default function CierrePiknic4Deck({
           Hora de escaneo de cada ticket en el acceso (ticketera). Mide el flujo
           en la puerta, no el largo de la fila. Son escaneos: incluyen 127
           upgrades que se escanean aparte (40 en el Piknic 3). Hora punta = los
-          60 minutos seguidos con más ingresos. La salida no se mide.
+          60 minutos seguidos con más ingresos. La salida no se mide. Curva
+          parcial: nuestra base trae 3.491 de los 4.273 escaneos que informa
+          PuntoTicket; los que faltan no tienen hora.
         </Source>
       </Slide>
 
@@ -555,8 +559,8 @@ export default function CierrePiknic4Deck({
           que Producción subió el 17-nov). Contra la rev3: Épica y Carpano pasaron
           al sector oriente y BigTime quedó en el borde sur. Cocktail VIP y JW VIP
           no están rotuladas en el layout: su ubicación la informó el equipo. El
-          mapa cuenta 3.491 escaneos; en el resto de la presentación son 3.364
-          personas distintas.
+          mapa cuenta los 3.491 escaneos de nuestra base; según PuntoTicket
+          entraron 4.142 personas distintas, la cifra del resto de la presentación.
         </Source>
       </Slide>
 
@@ -571,12 +575,12 @@ export default function CierrePiknic4Deck({
         detail="consumo por zona · al 17-nov"
       >
         <SlideTitle>
-          Una de cada cuatro personas estuvo en VIP o mesa, y en VIP no se
-          consumió más que en general
+          Casi una de cada cuatro personas estuvo en VIP o mesa, y en VIP se
+          consumió 9% más que en general
         </SlideTitle>
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
           <Kpi value="$78,6 M" caption="vendido en barras (bruto). Piknic 3: $57,5 M · Piknic 1: $53,2 M" />
-          <Kpi value="$23.371" caption="por persona. Piknic 3: $18.941 · Piknic 1: $17.098" />
+          <Kpi value="$18.981" caption="por persona. Piknic 3: $18.941 · Piknic 1: $17.098" />
           <Kpi value="25%" caption="de la venta salió en promos 2x ($19,7 M)" />
         </div>
         <div className="grid grid-cols-1 items-start gap-10">
@@ -621,15 +625,15 @@ export default function CierrePiknic4Deck({
               </tbody>
             </Table>
             <Note>
-              En VIP cada persona consumió un poco menos que en general; en el
-              Piknic 3 consumía más y en el 1, lo mismo. <b>¿Cómo incentivamos el
+              En VIP cada persona consumió un poco más que en general; en el
+              Piknic 3 la diferencia era mayor (17%) y en el 1, lo mismo. <b>¿Cómo incentivamos el
               consumo en VIP?</b> Mesa VIP es parcial: las botellas del paquete no
               pasan por Onfire. «Sin barra»: en el Piknic 1 no hubo barra de mesas
               en Onfire y en el 3 pasaron solo 30 tragos.
             </Note>
             <Note>
               <b>Por confirmar:</b> en la reunión con Producción se dijo que en
-              VIP hubo más gente (unas 700) por los upgrades. De los 127 upgrades
+              VIP hubo más gente (unas 700) por los upgrades. De los 131 upgrades
               escaneados, la ticketera registra solo 4 a VIP (los otros 123 son
               a general); si entraron por otra vía, el consumo por persona en VIP
               sería todavía menor.
@@ -637,7 +641,8 @@ export default function CierrePiknic4Deck({
           </div>
         </div>
         <Source>
-          Personas = escaneos menos upgrades, según el tipo de ticket. Consumo por
+          Personas = ingresados del reporte de PuntoTicket menos upgrades, según
+          el tipo de ticket. Consumo por
           zona = todo Onfire en las barras de esa zona (una persona de VIP también
           puede comprar en una barra general).
         </Source>
@@ -693,10 +698,9 @@ export default function CierrePiknic4Deck({
             <EquilibrioComparado />
             <Note>
               El Piknic 1 y el 3 quedaron a unas <b>1.100</b> y <b>1.200</b>{" "}
-              personas del equilibrio. La diferencia con el Piknic 4 es el{" "}
-              <b>ingreso por persona</b>; ahí también pesa que en esos dos
-              entraron 185 y 177 personas con pase de temporada, que aquí no
-              suman tickets.
+              personas del equilibrio. El Piknic 4 tuvo <b>más público</b> (+36%)
+              y más <b>ingreso por persona</b>. En los tres entraron unas 180
+              personas con pase de temporada, que aquí no suman tickets.
             </Note>
             <Note>
               <b>La radio decide:</b> los tres van sin la radio de{" "}

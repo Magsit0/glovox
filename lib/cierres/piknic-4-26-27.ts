@@ -7,8 +7,10 @@
  * presentación del Piknic 3 para que se puedan comparar:
  * - Tickets: glovox.tickets, clase ventaNoventa, sin devueltos. Venta bruta =
  *   PrecioFinal (con cargo por servicio). Personas = entradas menos upgrades.
- * - Asistentes: tickets escaneados (EsQuemado); personas distintas = escaneos
- *   menos los upgrades escaneados junto con su entrada.
+ * - Asistentes (18-nov): reporte de validación de PuntoTicket del 7-nov 21:49
+ *   (4.824 emitidos, 4.273 ingresados). glovox.tickets llegó incompleto para
+ *   GLO216 (3.491 escaneos, 1 pase de 252): no usar la base para asistentes.
+ *   Personas distintas = ingresados menos los 131 upgrades escaneados.
  * - Barras: onfire.soldItems (SubTotal bruto, todo Onfire).
  * - Unabase: marts.finanzas_* del negocio 8910 (GLO216), montos netos.
  * - Pauta: la misma función de /marketing/weekly (getPaidMediaSummary).
@@ -46,15 +48,15 @@ export const META = {
 
 /* ── 1 · Portada ── */
 export const PORTADA_FACTS: { value: string; caption: string; tone?: "warn" }[] = [
-  { value: "3.364", caption: "personas entraron (Piknic 3: 3.037)" },
+  { value: "4.142", caption: "personas entraron (Piknic 3: 3.037)" },
   {
     value: "2.641",
     caption: "personas pagaron su entrada del Piknic 4, sin contar pases de temporada",
   },
-  { value: "$78,6 M", caption: "vendido en barras · $23.371 por persona" },
+  { value: "$78,6 M", caption: "vendido en barras · $18.981 por persona" },
   {
     value: "99%",
-    caption: "del punto de equilibrio: hacían falta unas 3.400 personas y entraron 3.364",
+    caption: "del punto de equilibrio: hacían falta unas 4.200 personas y entraron 4.142",
   },
 ];
 
@@ -263,11 +265,11 @@ type Cambio = { texto: string; tone: "good" | "bad" | "eq" };
 
 /** `grupo`: las filas se muestran agrupadas, con el nombre del grupo como subtítulo. */
 export const CMP_RESULTADO: { grupo: string; indicador: string; p1: string; p3: string; p4: string; cambio: Cambio }[] = [
-  { grupo: "Público", indicador: "Personas que entraron", p1: "3.113", p3: "3.037", p4: "3.364", cambio: { texto: "+11%", tone: "good" } },
+  { grupo: "Público", indicador: "Personas que entraron", p1: "3.113", p3: "3.037", p4: "4.142", cambio: { texto: "+36%", tone: "good" } },
   { grupo: "Público", indicador: "Personas que compraron", p1: "1.983", p3: "1.808", p4: "2.641", cambio: { texto: "+46%", tone: "good" } },
   { grupo: "Venta de tickets", indicador: "Venta de tickets (bruta)", p1: "$67,0 M", p3: "$61,3 M", p4: "$98,0 M", cambio: { texto: "+60%", tone: "good" } },
   { grupo: "Venta de tickets", indicador: "Venta por persona que compró", p1: "$33.774", p3: "$33.914", p4: "$37.090", cambio: { texto: "+9%", tone: "good" } },
-  { grupo: "Pauta en Meta", indicador: "CPA Meta por asistente", p1: "US$1,45", p3: "US$1,50", p4: "US$1,23", cambio: { texto: "−18%", tone: "good" } },
+  { grupo: "Pauta en Meta", indicador: "CPA Meta por asistente", p1: "US$1,45", p3: "US$1,50", p4: "US$1,00", cambio: { texto: "−33%", tone: "good" } },
   { grupo: "Pauta en Meta", indicador: "CPA Meta por comprador", p1: "US$2,27", p3: "US$2,51", p4: "US$1,57", cambio: { texto: "−37%", tone: "good" } },
   { grupo: "Anticipación", indicador: "Salida a la venta (días antes)", p1: "52", p3: "18", p4: "32", cambio: { texto: "+14", tone: "good" } },
 ];
@@ -337,13 +339,13 @@ export const CANALES: { canal: string; entradas: string; pct: string; venta: str
 export const CANALES_TOTAL = { entradas: "2.776", pct: "100%", venta: "98,0" };
 
 export const INGRESOS: { tipo: string; personas: string; nota?: string }[] = [
-  { tipo: "Con entrada pagada", personas: "2.119", nota: "80% de los que compraron" },
-  { tipo: "Invitaciones", personas: "811", nota: "de 993 emitidas" },
-  { tipo: "Mesas VIP", personas: "410", nota: "de 566 emitidas; venta por carga manual" },
+  { tipo: "Con entrada pagada", personas: "2.510", nota: "95% de 2.647 emitidas" },
+  { tipo: "Invitaciones", personas: "994", nota: "de 1.035 emitidas" },
+  { tipo: "Mesas VIP", personas: "440", nota: "de 566 emitidas; venta por carga manual" },
   { tipo: "Pilates", personas: "23", nota: "de 189 emitidas" },
-  { tipo: "Pase de temporada", personas: "1", nota: "los pases GLO205 no aparecen" },
+  { tipo: "Pase de temporada", personas: "175", nota: "de 252 emitidas" },
 ];
-export const INGRESOS_TOTAL = { personas: "3.364", nota: "Piknic 3: 3.037" };
+export const INGRESOS_TOTAL = { personas: "4.142", nota: "Piknic 3: 3.037" };
 
 /* ── 7 · Mapa de ventas ──
  * Imagen: components/cierres/piknic-4-26-27/mapa-ventas.jpg (2200×1960), del
@@ -419,13 +421,13 @@ export const INGRESOS_CARGA: { estado: string; tone: Tone; texto: string }[] = [
     estado: "falta",
     tone: "error",
     texto:
-      "Mesas VIP: el onepager dice $0, con 410 personas que entraron con mesa. Los montos los tienen Anto y Andrés (referencia: en el Piknic 1 fueron $8,8 M).",
+      "Mesas VIP: el onepager dice $0, con 440 personas que entraron con mesa. Los montos los tienen Anto y Andrés (referencia: en el Piknic 1 fueron $8,8 M).",
   },
   {
     estado: "falta repartir",
     tone: "pending",
     texto:
-      "Pase de temporada: el ingreso está (252 pases por $22,2 M, GLO205), pero no se ha repartido entre los Piknic. Además, la ticketera trae 1 sola entrada de pase para el Piknic 4 (en el Piknic 3 entraron 177).",
+      "Pase de temporada: el ingreso está (252 pases por $22,2 M, GLO205), pero no se ha repartido entre los Piknic. Entraron 175 personas con pase (reporte de PuntoTicket); nuestra base trae 1 sola entrada de pase.",
   },
   {
     estado: "estimado",
@@ -553,7 +555,8 @@ export const OC_ESTADOS: {
 ];
 
 /* ── VIP contra general (al 17-nov) ──
- * Personas = escaneos menos upgrades. Consumo = todo Onfire en las barras de
+ * Personas = ingresados del reporte de PuntoTicket menos upgrades (VIP =
+ * Backstage VIP + pase backstage; general = el resto). Consumo = todo Onfire en las barras de
  * cada zona (una persona VIP también puede comprar en una barra general).
  * Los baños salieron de la lámina el 18-nov (gasto Unabase por persona: P1
  * $1.630 / $5.090, P3 $1.144 / $3.914, P4 $1.439 / $4.360, generales / VIP). */
@@ -568,22 +571,24 @@ export const ZONAS: {
   porPersonaP1: string;
   porPersonaP3: string;
 }[] = [
-  { zona: "General", personas: "2.500", pct: "74%", consumo: "$60,9 M", porPersona: "$24.358", porPersonaP1: "$19.455", porPersonaP3: "$21.472" },
-  { zona: "VIP", personas: "454", pct: "13%", consumo: "$10,5 M", porPersona: "$23.211", porPersonaP1: "$19.553", porPersonaP3: "$25.031" },
-  { zona: "Mesa VIP", personas: "410", pct: "12%", consumo: "$7,2 M", porPersona: "$17.528", parcial: true, porPersonaP1: "sin barra", porPersonaP3: "sin barra" },
+  { zona: "General", personas: "3.196", pct: "77%", consumo: "$60,9 M", porPersona: "$19.054", porPersonaP1: "$19.455", porPersonaP3: "$21.472" },
+  { zona: "VIP", personas: "506", pct: "12%", consumo: "$10,5 M", porPersona: "$20.826", porPersonaP1: "$19.553", porPersonaP3: "$25.031" },
+  { zona: "Mesa VIP", personas: "440", pct: "11%", consumo: "$7,2 M", porPersona: "$16.333", parcial: true, porPersonaP1: "sin barra", porPersonaP3: "sin barra" },
 ];
 /* Piknic 1 (18-nov), misma regla que el 3 y el 4: VIP = Backstage VIP (370
  * personas, Barra VIP $7,2 M), general = el resto sin upgrades (2.364, $46,0 M),
  * mesa = VIP MESA (370). En el Piknic 1 no había barra de mesas en Onfire y en
  * el 3 solo pasó $0,3 M (30 tragos): por eso «sin barra». Totales por persona =
  * los publicados en el cierre del Piknic 3. */
-export const ZONAS_TOTAL = { personas: "3.364", consumo: "$78,6 M", porPersona: "$23.371", porPersonaP1: "$17.098", porPersonaP3: "$18.941" };
+export const ZONAS_TOTAL = { personas: "4.142", consumo: "$78,6 M", porPersona: "$18.981", porPersonaP1: "$17.098", porPersonaP3: "$18.941" };
 
 
 /* ── 6 · Ingreso por hora (escaneos en el acceso, tramos de 30 minutos) ──
  * glovox.tickets, HoraQuemado (hora local), mismo criterio que la curva de
  * llegada del onepager. Son escaneos: incluyen los upgrades (127 en el Piknic 4
- * y 40 en el Piknic 3), que se escanean aparte de la entrada. */
+ * y 40 en el Piknic 3), que se escanean aparte de la entrada.
+ * Ojo (18-nov): la base trae 3.491 de los 4.273 escaneos que informa PuntoTicket
+ * para el Piknic 4; los que faltan no tienen hora. La curva es parcial. */
 export const INGRESO_HORA: { hora: string; p4: number; p3: number }[] = [
   { hora: "13:00", p4: 6, p3: 0 },
   { hora: "13:30", p4: 40, p3: 38 },
@@ -627,7 +632,9 @@ export const INGRESO_RESUMEN = {
 /* ── Punto de equilibrio (al 17-nov) ──
  * Costo = presupuesto de gasto del negocio 8910 (neto). Ingreso por persona que
  * entró, sin IVA: tickets = (precio − descuento + 55% del cargo por servicio) /
- * 1,19 = $77,1 M; barras = Onfire / 1,19 = $66,1 M; entre 3.364 personas.
+ * 1,19 = $77,1 M; barras = Onfire / 1,19 = $66,1 M; entre 4.142 personas
+ * (reporte de PuntoTicket; antes 3.364 con la base incompleta: el % de
+ * equilibrio no cambia, porque el ingreso total es el mismo).
  * Marcas = SUPUESTO de $40 M (18-nov: el monto real de marcas no se expone en
  * la presentación; el onepager tiene $39,7 M). No incluye producto de marcas, mesas VIP ni
  * pases de temporada. Supone gasto fijo y la misma mezcla de público. */
@@ -636,13 +643,13 @@ export const EQUILIBRIO = {
   artistica: "$27,9 M",
   marcas: "$40 M",
   porCubrir: "$144,4 M",
-  porPersona: "$42.569",
-  porPersonaTickets: "$22.930",
-  porPersonaBarras: "$19.639",
-  conMarcas: 3392,
-  sinMarcas: 4333,
-  entraron: 3364,
-  personasPorMillon: 23,
+  porPersona: "$34.573",
+  porPersonaTickets: "$18.623",
+  porPersonaBarras: "$15.950",
+  conMarcas: 4177,
+  sinMarcas: 5335,
+  entraron: 4142,
+  personasPorMillon: 29,
 } as const;
 
 /**
@@ -653,8 +660,8 @@ export const EQUILIBRIO = {
  * pasó de $174,3 M a $193,2 M después de su cierre) y en el Piknic 4 es una OC
  * fuera de presupuesto. Marcas = el mismo supuesto de $40 M en los tres (reales:
  * $41,7 M, $41,7 M y $39,7 M; con ellos el equilibrio era 4.115, 4.174 y 3.400).
- * Otra salvedad: en el Piknic 1 y el 3 entraron 185 y 177 personas con pase de
- * temporada, que en esta cuenta aportan $0 en tickets.
+ * Otra salvedad: en el Piknic 1, el 3 y el 4 entraron 185, 177 y 175 personas
+ * con pase de temporada, que en esta cuenta aportan $0 en tickets.
  */
 export const EQUILIBRIO_CMP: {
   evento: string;
@@ -668,10 +675,10 @@ export const EQUILIBRIO_CMP: {
 }[] = [
   { evento: "Piknic 1", presupuesto: "$170,4 M", marcas: "$40 M", porPersona: "$31.268", necesarias: 4170, sinMarcas: 5449, entraron: 3113 },
   { evento: "Piknic 3", presupuesto: "$174,3 M", marcas: "$40 M", porPersona: "$31.779", necesarias: 4226, sinMarcas: 5486, entraron: 3037 },
-  { evento: "Piknic 4", presupuesto: "$184,4 M", marcas: "$40 M", porPersona: "$42.569", necesarias: 3392, sinMarcas: 4333, entraron: 3364, actual: true },
+  { evento: "Piknic 4", presupuesto: "$184,4 M", marcas: "$40 M", porPersona: "$34.573", necesarias: 4177, sinMarcas: 5335, entraron: 4142, actual: true },
 ];
 /** Si la OC de radio del Piknic 4 es compra y no canje, su equilibrio sube. */
-export const EQUILIBRIO_CON_RADIO = { radio: "$18,8 M", necesarias: 3834, pct: 88 } as const;
+export const EQUILIBRIO_CON_RADIO = { radio: "$18,8 M", necesarias: 4721, pct: 88 } as const;
 
 /* ── 15 · Pendientes del Piknic 4 ── */
 export const PENDIENTES: { titulo: string; areas: string; texto: string }[] = [
@@ -685,7 +692,7 @@ export const PENDIENTES: { titulo: string; areas: string; texto: string }[] = [
     titulo: "Pases de temporada",
     areas: "Ticketing y Comunidad · Datos",
     texto:
-      "Repartir entre los Piknic el ingreso de los 252 pases ($22,2 M) y aclarar cómo entraron: la ticketera trae 1 sola entrada de pase.",
+      "Repartir entre los Piknic el ingreso de los 252 pases ($22,2 M) y pedir a PuntoTicket que recargue el GLO216: nuestra base trae 3.491 de 4.273 escaneos y 1 de 252 entradas de pase.",
   },
   {
     titulo: "OC y facturas que faltan",
