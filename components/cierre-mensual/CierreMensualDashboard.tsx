@@ -233,7 +233,7 @@ function DashboardBody() {
           <SummaryCards />
           <EstadoCierrePanel />
           <InsightsPanel />
-          <Panel title="Evolución mensual — ingreso, gasto y presupuesto">
+          <Panel title="Evolución mensual — ingreso y gasto">
             <MonthlyEvolutionChart />
           </Panel>
           <SummaryBusinessTable />
@@ -352,6 +352,38 @@ function applyDateFilter(rows: NegocioRow[], filtro: FiltroFecha): NegocioRow[] 
   if (!filtro.dateStart && !filtro.dateEnd && filtro.years.size === 0) return rows;
   return rows.filter((row) => pasaFiltroFecha(normalizeToYMD(fechaDeNegocioRow(row)), filtro));
 }
+
+/**
+ * Metas anuales de venta neta por área (por fecha del evento). Cada año puede
+ * tener las suyas en `porAnio`; un año sin fila usa `base` (las metas que
+ * regían antes del cambio). 2026 rebajadas el 2-dic-2026.
+ */
+const METAS_AREA: {
+  area: string;
+  titulo: string;
+  base: number;
+  porAnio: Record<number, number>;
+}[] = [
+  {
+    area: "PRODUCCION DE EVENTOS PROPIOS",
+    titulo: "Producción de eventos propios",
+    base: 6_500_000_000,
+    porAnio: { 2026: 6_000_000_000 },
+  },
+  { area: "CORPORATIVOS", titulo: "Corporativos", base: 1_000_000_000, porAnio: { 2026: 650_000_000 } },
+  { area: "BTL", titulo: "BTL", base: 1_100_000_000, porAnio: { 2026: 1_100_000_000 } },
+  {
+    area: "Eventos de Marcas",
+    titulo: "Eventos de marca",
+    base: 1_000_000_000,
+    porAnio: { 2026: 750_000_000 },
+  },
+];
+
+const metaDe = (m: (typeof METAS_AREA)[number], year: number) => m.porAnio[year] ?? m.base;
+
+/** 6_000_000_000 → "$6.000M". */
+const metaEnMillones = (v: number) => `$${Math.round(v / 1_000_000).toLocaleString("es-CL")}M`;
 
 function NegociosTab() {
   const { negociosRows: rows, negociosLoading: loading, negociosError: error } = useDataset();
@@ -509,38 +541,19 @@ function NegociosTab() {
           )}
         </header>
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <Panel title="Producción de eventos propios — meta $6.500M">
-            <NegociosAreaGoalChart
-              rows={filteredRows}
-              area="PRODUCCION DE EVENTOS PROPIOS"
-              meta={6_500_000_000}
-              year={metaYear}
-            />
-          </Panel>
-          <Panel title="Corporativos — meta $1.000M">
-            <NegociosAreaGoalChart
-              rows={filteredRows}
-              area="CORPORATIVOS"
-              meta={1_000_000_000}
-              year={metaYear}
-            />
-          </Panel>
-          <Panel title="BTL — meta $1.100M">
-            <NegociosAreaGoalChart
-              rows={filteredRows}
-              area="BTL"
-              meta={1_100_000_000}
-              year={metaYear}
-            />
-          </Panel>
-          <Panel title="Eventos de marca — meta $1.000M">
-            <NegociosAreaGoalChart
-              rows={filteredRows}
-              area="Eventos de Marcas"
-              meta={1_000_000_000}
-              year={metaYear}
-            />
-          </Panel>
+          {METAS_AREA.map((m) => {
+            const meta = metaDe(m, metaYear);
+            return (
+              <Panel key={m.area} title={`${m.titulo} — meta ${metaEnMillones(meta)}`}>
+                <NegociosAreaGoalChart
+                  rows={filteredRows}
+                  area={m.area}
+                  meta={meta}
+                  year={metaYear}
+                />
+              </Panel>
+            );
+          })}
         </div>
       </div>
     </motion.section>

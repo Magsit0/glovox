@@ -3,10 +3,9 @@
 import { useMemo } from "react";
 import {
   Bar,
+  BarChart,
   CartesianGrid,
-  ComposedChart,
   Legend,
-  Line,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -36,14 +35,14 @@ export default function MonthlyEvolutionChart() {
   const { filteredRows } = useFilters();
 
   const data = useMemo(() => {
-    const map = new Map<string, { ingreso: number; gasto: number; presupuesto: number }>();
+    // Sin presupuesto: hay eventos que no lo tienen cargado y la línea engañaba.
+    const map = new Map<string, { ingreso: number; gasto: number }>();
     filteredRows.forEach((r) => {
       const ym = parseDateToYM(r.fecha);
       if (!ym) return;
-      const curr = map.get(ym) ?? { ingreso: 0, gasto: 0, presupuesto: 0 };
+      const curr = map.get(ym) ?? { ingreso: 0, gasto: 0 };
       curr.ingreso += r.ingreso;
       curr.gasto += r.gasto;
-      curr.presupuesto += r.presupuesto;
       map.set(ym, curr);
     });
     return [...map.entries()]
@@ -65,7 +64,7 @@ export default function MonthlyEvolutionChart() {
 
   return (
     <ResponsiveContainer width="100%" height={320}>
-      <ComposedChart
+      <BarChart
         data={data}
         margin={{ top: 8, right: 16, left: 8, bottom: 8 }}
         barCategoryGap="30%"
@@ -116,20 +115,7 @@ export default function MonthlyEvolutionChart() {
           animationDuration={400}
           animationEasing="ease-out"
         />
-        <Line
-          type="monotone"
-          dataKey="presupuesto"
-          name="Presupuesto"
-          stroke={BRAND.purple}
-          strokeWidth={2}
-          strokeDasharray="4 3"
-          dot={false}
-          activeDot={{ r: 4 }}
-          isAnimationActive
-          animationDuration={400}
-          animationEasing="ease-out"
-        />
-      </ComposedChart>
+      </BarChart>
     </ResponsiveContainer>
   );
 }
