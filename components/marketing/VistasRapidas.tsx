@@ -1,12 +1,12 @@
 "use client";
 
-import { useMemo, type CSSProperties } from "react";
-import type { CurvaEventOption } from "@/lib/queries/curvas";
+import { useMemo, type CSSProperties, type ReactNode } from "react";
 import type { Country } from "@/lib/queries/comunidad";
 import {
   opcionActiva,
   resolverVistas,
   tonosMarca,
+  type EventoCategoria,
   type OpcionVista,
   type VistaMarca,
 } from "@/lib/marketing/vistasRapidas";
@@ -29,27 +29,61 @@ export default function VistasRapidas({
   country,
   seleccion,
   onSelect,
+  titulo = "Vistas rápidas",
+  extra,
+  combinar = false,
 }: {
-  events: CurvaEventOption[];
+  events: readonly EventoCategoria[];
   country: Country;
   /** Selección vigente de Categoría de evento (vacía = "Todas"). */
   seleccion: ReadonlySet<string>;
   /** Escribe Categoría de evento (lista vacía = "Todas"). */
   onSelect: (categorias: string[]) => void;
+  titulo?: string;
+  /** Grupos propios del dashboard, al final de la misma fila (ej. áreas). */
+  extra?: ReactNode;
+  /**
+   * true = las marcas se combinan (ej. Piknic ambas + GRID 26-27): cada botón
+   * agrega o quita SOLO las categorías de su marca y deja las de las demás.
+   * false (curvas) = cada botón reemplaza toda la selección de Categoría.
+   */
+  combinar?: boolean;
 }) {
   const vistas = useMemo(() => resolverVistas(events, country), [events, country]);
-  if (vistas.length === 0) return null;
+  if (vistas.length === 0 && !extra) return null;
 
-  const elegir = (o: OpcionVista) =>
-    onSelect(opcionActiva(o, seleccion) ? [] : o.categorias);
+  // Opción encendida de una marca. Combinando, se mira solo la parte de la
+  // selección que es de esa marca; si no, la selección entera.
+  const activaDe = (v: VistaMarca): OpcionVista | undefined => {
+    if (!combinar) return v.opciones.find((o) => opcionActiva(o, seleccion));
+    const propias = new Set(v.opciones.flatMap((o) => o.categorias));
+    const porcion = new Set([...seleccion].filter((c) => propias.has(c)));
+    return v.opciones.find((o) => opcionActiva(o, porcion));
+  };
+
+  const elegir = (o: OpcionVista, v: VistaMarca) => {
+    if (!combinar) {
+      onSelect(opcionActiva(o, seleccion) ? [] : o.categorias);
+      return;
+    }
+    const propias = new Set(v.opciones.flatMap((x) => x.categorias));
+    const resto = [...seleccion].filter((c) => !propias.has(c));
+    onSelect(activaDe(v)?.key === o.key ? resto : [...resto, ...o.categorias]);
+  };
 
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="font-sans text-xs text-[var(--ink-muted)]">Vistas rápidas</span>
-      <div role="group" aria-label="Vistas rápidas" className="flex flex-wrap items-center gap-2">
+      <span className="font-sans text-xs text-[var(--ink-muted)]">{titulo}</span>
+      <div role="group" aria-label={titulo} className="flex flex-wrap items-center gap-2">
         {vistas.map((v) => (
-          <Marca key={v.marca.key} vista={v} seleccion={seleccion} onElegir={elegir} />
+          <Marca
+            key={v.marca.key}
+            vista={v}
+            activa={activaDe(v)}
+            onElegir={(o) => elegir(o, v)}
+          />
         ))}
+        {extra}
       </div>
     </div>
   );
@@ -57,11 +91,12 @@ export default function VistasRapidas({
 
 function Marca({
   vista,
-  seleccion,
+  activa,
   onElegir,
 }: {
   vista: VistaMarca;
-  seleccion: ReadonlySet<string>;
+  /** Opción encendida de esta marca (la resuelve el padre según el modo). */
+  activa: OpcionVista | undefined;
   onElegir: (o: OpcionVista) => void;
 }) {
   const vars = useMemo(() => {
@@ -75,7 +110,6 @@ function Marca({
       "--marca-tinta-clara": t.tintaClara,
     } as CSSProperties;
   }, [vista.marca]);
-  const activa = vista.opciones.find((o) => opcionActiva(o, seleccion));
   const punto = (
     <span
       aria-hidden
