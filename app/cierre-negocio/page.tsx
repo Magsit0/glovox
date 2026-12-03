@@ -649,7 +649,7 @@ export default async function CierreNegocioPage({ searchParams }: PageProps) {
         />
       )}
       <UnabaseHeading />
-      <ResumenKpis resumen={detail.resumen} tieneInputsExternos={!!detail.evento} />
+      <ResumenKpis resumen={detail.resumen} tieneInputsExternos={!!detail.evento} items={detail.items} />
       {detail.evento?.nombreGlovox && (
         <Suspense fallback={null}>
           <EdicionAnteriorSection negocioId={id} nombreGlovox={detail.evento.nombreGlovox} />

@@ -2,25 +2,55 @@
 
 import { useState } from "react";
 import { AlertTriangle } from "lucide-react";
-import type { NegocioResumenRow } from "@/lib/unabase/types";
+import type { NegocioItemRow, NegocioResumenRow } from "@/lib/unabase/types";
 import { compactCurrency, formatCurrency, formatNumber } from "@/lib/unabase/formatting";
 
 interface Props {
   resumen: NegocioResumenRow | null;
   /** true solo para "producción de eventos propios" — únicas áreas con sección Inputs Externos. */
   tieneInputsExternos: boolean;
+  /** Ítems del presupuesto: de aquí sale lo presupuestado que todavía no tiene OC. */
+  items: NegocioItemRow[];
 }
 
-// Bloque "Admin y Finanzas: Unabase", todo en NETO (sin IVA). Hasta el
-// 2-dic-2026 tenía una "Base de cálculo" Neto/Bruto/Impuestos que solo movía
-// venta facturada y gasto real: la utilidad seguía en neto y el modo Impuestos
-// mostraba una retención que no estaba en la cifra. El único bruto que queda es
-// la línea "Con IVA" bajo la venta neta, rotulada como tal.
+// Bloque "Admin y Finanzas: Unabase", todo en NETO (sin IVA). Desde el
+// 3-dic-2026 es UNA fila: venta − gasto = utilidad, con un switch en la venta
+// (neta de la NV o facturada) y otro en el gasto (presupuestado, real o
+// proyectado). Antes eran dos filas fijas (esperado = NV − presupuesto; real =
+// facturado − OC) y ninguna daba la utilidad que de verdad se espera hoy: el
+// presupuesto rara vez se cumple y lo facturado está incompleto mientras se
+// sigue facturando.
 type Tone = "positive" | "negative" | "neutral";
 
-/** Cada utilidad (esperada y real) tiene su propio toggle $ / %. */
-type MargenKey = "esperada" | "real";
+type VentaModo = "neta" | "facturada";
+type GastoModo = "presupuestado" | "real" | "proyectado";
 type MargenView = "utilidad" | "margen";
+
+interface Opcion<T extends string> {
+  value: T;
+  label: string;
+  title: string;
+}
+
+const VENTA_OPCIONES: Opcion<VentaModo>[] = [
+  { value: "neta", label: "Neta", title: "Venta neta: total de la Nota de Venta" },
+  { value: "facturada", label: "Facturada", title: "Venta facturada a la fecha" },
+];
+
+const GASTO_OPCIONES: Opcion<GastoModo>[] = [
+  { value: "presupuestado", label: "Presupuesto", title: "Gasto presupuestado" },
+  { value: "real", label: "Real", title: "Gasto real: órdenes de compra emitidas" },
+  {
+    value: "proyectado",
+    label: "Proyectado",
+    title: "Gasto real + presupuesto de los ítems que aún no tienen OC",
+  },
+];
+
+const MARGEN_OPCIONES: Opcion<MargenView>[] = [
+  { value: "utilidad", label: "$", title: "Utilidad (venta − gasto)" },
+  { value: "margen", label: "%", title: "Margen (utilidad ÷ venta)" },
+];
 
 interface Kpi {
   label: string;
@@ -37,17 +67,8 @@ interface Kpi {
   badge?: string;
   /** Nota sutil en verde — ej. qué otra cifra del dashboard debería calzar con esta. */
   hint?: string;
-  /** Si está, la card muestra el toggle Utilidad ($) / Margen (%) de esa utilidad. */
-  margenKey?: MargenKey;
   /** Fórmula del cálculo, en un chip debajo del valor (ej. cómo se arma el margen). */
   formula?: string;
-}
-
-interface KpiRow {
-  key: string;
-  label: string;
-  hint: string;
-  kpis: Kpi[];
 }
 
 const dotColor: Record<Tone, string> = {
@@ -64,191 +85,172 @@ function marginTone(value: number): Tone {
 
 const NO_RECONCILIA = "No reconcilia con lo documentado";
 
-const MARGEN_VIEW_OPTIONS: { value: MargenView; label: string; title: string }[] = [
-  { value: "utilidad", label: "$", title: "Utilidad (venta − gasto)" },
-  { value: "margen", label: "%", title: "Margen (utilidad ÷ venta)" },
-];
-
 function pct(ratio: number): string {
   return `${(ratio * 100).toFixed(1)}%`;
 }
 
-/** Card de utilidad: mismo armado para la esperada y la real. */
-function utilidadKpi(args: {
-  labelUtilidad: string;
-  labelMargen: string;
-  margenKey: MargenKey;
-  view: MargenView;
-  venta: number | null;
-  gasto: number | null;
-  /** Cómo se describe la resta bajo el número. */
-  restaLabel: (venta: string, gasto: string) => string;
-  denominador: string;
-  extraSubLine?: string;
-}): Kpi {
-  const { labelUtilidad, labelMargen, margenKey, view, venta, gasto, restaLabel, denominador } = args;
+/** Presupuesto de gasto de los ítems sin ninguna OC (agrupado por llave de ítem). */
+function presupuestoSinOc(items: NegocioItemRow[]): { monto: number; items: number } {
+  const porLlave = new Map<string, { pre: number; real: number }>();
+  for (const it of items) {
+    const llave = it.llave_item || it.row_id;
+    const acc = porLlave.get(llave) ?? { pre: 0, real: 0 };
+    acc.pre += Number(it.subtotal_gasto_pre) || 0;
+    acc.real += Number(it.gasto_real) || 0;
+    porLlave.set(llave, acc);
+  }
+  let monto = 0;
+  let n = 0;
+  for (const { pre, real } of porLlave.values()) {
+    if (real === 0 && pre > 0) {
+      monto += pre;
+      n += 1;
+    }
+  }
+  return { monto, items: n };
+}
+
+export default function ResumenKpis({ resumen, tieneInputsExternos, items }: Props) {
+  const [ventaModo, setVentaModo] = useState<VentaModo>("neta");
+  const [gastoModo, setGastoModo] = useState<GastoModo>("real");
+  const [margenView, setMargenView] = useState<MargenView>("utilidad");
+
+  // ───────── Venta ─────────
+  const vNeta = resumen?.ventaNeta ?? null;
+  const vBruta = resumen?.ventaBruta ?? null;
+  const vFact = resumen?.ventaFacturada ?? null;
+  const docsVenta = resumen?.docsVentaResumen ?? 0;
+  const venta = ventaModo === "neta" ? vNeta : vFact;
+  const ventaKpi: Kpi =
+    ventaModo === "neta"
+      ? {
+          label: "Venta neta",
+          value: vNeta != null ? compactCurrency(vNeta) : "—",
+          exact: vNeta != null ? formatCurrency(vNeta) : undefined,
+          subLines:
+            vNeta != null && vBruta != null
+              ? [`Con IVA ${compactCurrency(vBruta)} (IVA ${compactCurrency(vBruta - vNeta)})`]
+              : undefined,
+          badge: "Neto",
+          hint: tieneInputsExternos
+            ? "Este número debe calzar con el total de INPUTS EXTERNOS"
+            : undefined,
+        }
+      : {
+          label: "Venta facturada",
+          value: vFact != null ? compactCurrency(vFact) : "—",
+          exact: vFact != null ? formatCurrency(vFact) : undefined,
+          subLines: [
+            ...(resumen?.ventaNetaDocumentada != null
+              ? [`Documentado ${compactCurrency(resumen.ventaNetaDocumentada)} · ${docsVenta} docs`]
+              : []),
+            ...(vNeta != null && vFact != null && vNeta - vFact > 0
+              ? [`Falta facturar ${compactCurrency(vNeta - vFact)} de la venta neta`]
+              : []),
+          ],
+          warning: resumen?.flagVentaNoReconcilia ? NO_RECONCILIA : undefined,
+          badge: "Neto",
+        };
+
+  // ───────── Gasto ─────────
+  const gPresup = resumen?.gastoPresupuestado ?? null;
+  const gReal = resumen?.gastoReal ?? null;
+  const comprasCerradas = String(resumen?.comprasCerradas ?? "").toLowerCase() === "true";
+  // Proyectado: lo comprometido en OC + lo presupuestado que aún no tiene OC.
+  // Con las compras cerradas no entra nada más: proyectado = real.
+  const sinOc = comprasCerradas ? { monto: 0, items: 0 } : presupuestoSinOc(items);
+  const gProy = gReal != null ? gReal + sinOc.monto : null;
+  const gasto = gastoModo === "presupuestado" ? gPresup : gastoModo === "real" ? gReal : gProy;
+
+  let gastoKpi: Kpi;
+  if (gastoModo === "presupuestado") {
+    const gPresupItems = resumen?.presupuestoGastoItems ?? null;
+    const lineasPresup = resumen?.lineasPresupuesto ?? null;
+    gastoKpi = {
+      label: "Gasto presupuestado",
+      value: gPresup != null ? compactCurrency(gPresup) : "—",
+      exact: gPresup != null ? formatCurrency(gPresup) : undefined,
+      subLines:
+        gPresupItems != null
+          ? [
+              `Por ítems ${compactCurrency(gPresupItems)}${
+                lineasPresup != null ? ` · ${formatNumber(lineasPresup)} líneas` : ""
+              }`,
+            ]
+          : undefined,
+      badge: "Neto",
+    };
+  } else if (gastoModo === "real") {
+    const gNetoDoc = resumen?.gastoNetoDocumentado ?? null;
+    gastoKpi = {
+      label: "Gasto real (OC)",
+      value: gReal != null ? compactCurrency(gReal) : "—",
+      exact: gReal != null ? formatCurrency(gReal) : undefined,
+      subLines: [
+        ...(gNetoDoc != null
+          ? [`Documentado ${compactCurrency(gNetoDoc)} · ${resumen?.lineasGasto ?? 0} líneas`]
+          : []),
+        ...(!comprasCerradas ? ["Compras abiertas: puede subir"] : []),
+      ],
+      warning: resumen?.flagGastoNoReconcilia ? NO_RECONCILIA : undefined,
+      badge: "Neto",
+    };
+  } else {
+    gastoKpi = {
+      label: "Gasto proyectado",
+      value: gProy != null ? compactCurrency(gProy) : "—",
+      exact: gProy != null ? formatCurrency(gProy) : undefined,
+      subLines:
+        gReal == null
+          ? undefined
+          : comprasCerradas
+            ? ["Compras cerradas: igual al gasto real"]
+            : [
+                `Real ${compactCurrency(gReal)} + sin OC ${compactCurrency(sinOc.monto)}`,
+                `${formatNumber(sinOc.items)} ítem${sinOc.items === 1 ? "" : "s"} del presupuesto aún sin OC`,
+              ],
+      badge: "Neto",
+    };
+  }
+
+  // ───────── Utilidad ─────────
   const utilidad = venta != null && gasto != null ? venta - gasto : null;
   const ratio = utilidad != null && venta != null && venta !== 0 ? utilidad / venta : null;
   const tone: Tone | undefined = utilidad != null ? marginTone(utilidad) : undefined;
+  const ventaNombre = ventaModo === "neta" ? "Venta neta" : "Venta fact.";
+  const gastoNombre =
+    gastoModo === "presupuestado" ? "Presupuesto" : gastoModo === "real" ? "Gasto real" : "Gasto proy.";
   const resta =
     venta != null && gasto != null
-      ? restaLabel(compactCurrency(venta), compactCurrency(gasto))
+      ? `${ventaNombre} ${compactCurrency(venta)} − ${gastoNombre} ${compactCurrency(gasto)}`
       : undefined;
-
-  if (view === "utilidad") {
-    return {
-      label: labelUtilidad,
-      value: utilidad != null ? compactCurrency(utilidad) : "—",
-      exact: utilidad != null ? formatCurrency(utilidad) : undefined,
-      caption: ratio != null ? `Margen ${pct(ratio)}` : undefined,
-      deltaTone: tone,
-      subLines: [resta, args.extraSubLine].filter((l): l is string => Boolean(l)),
-      badge: "Neto",
-      margenKey,
-    };
-  }
-  return {
-    label: labelMargen,
-    value: ratio != null ? pct(ratio) : "—",
-    caption: utilidad != null ? `Utilidad ${formatCurrency(utilidad)}` : undefined,
-    deltaTone: tone,
-    subLines: resta ? [resta] : undefined,
-    badge: "Neto",
-    margenKey,
-    formula: ratio != null ? `Utilidad ÷ ${denominador}` : undefined,
-  };
-}
-
-function buildRows(
-  resumen: NegocioResumenRow | null,
-  tieneInputsExternos: boolean,
-  margenView: Record<MargenKey, MargenView>,
-): KpiRow[] {
-  // ───────── Fila ESPERADO ─────────
-
-  // Venta neta = total de la Nota de Venta (maestro). El par neto/bruto del
-  // maestro viene limpio (venta_bruta = venta_neta × 1.19); el total con IVA va
-  // como línea secundaria, rotulado "Con IVA".
-  const vNeta = resumen?.ventaNeta ?? null;
-  const vBruta = resumen?.ventaBruta ?? null;
-  const ventaNetaKpi: Kpi = {
-    label: "Venta neta",
-    value: vNeta != null ? compactCurrency(vNeta) : "—",
-    exact: vNeta != null ? formatCurrency(vNeta) : undefined,
-    subLines:
-      vNeta != null && vBruta != null
-        ? [`Con IVA ${compactCurrency(vBruta)} (IVA ${compactCurrency(vBruta - vNeta)})`]
-        : undefined,
-    badge: "Neto",
-    hint: tieneInputsExternos
-      ? "Este número debe calzar con el total de INPUTS EXTERNOS"
-      : undefined,
-  };
-
-  const gPresup = resumen?.gastoPresupuestado ?? null;
-  const gPresupItems = resumen?.presupuestoGastoItems ?? null;
-  const lineasPresup = resumen?.lineasPresupuesto ?? null;
-  const gastoPresupuestadoKpi: Kpi = {
-    label: "Gasto presupuestado",
-    value: gPresup != null ? compactCurrency(gPresup) : "—",
-    exact: gPresup != null ? formatCurrency(gPresup) : undefined,
-    subLines:
-      gPresupItems != null
-        ? [
-            `Por ítems ${compactCurrency(gPresupItems)}${
-              lineasPresup != null ? ` · ${formatNumber(lineasPresup)} líneas` : ""
-            }`,
-          ]
-        : undefined,
-    badge: "Neto",
-  };
-
-  const utilidadEsperadaKpi = utilidadKpi({
-    labelUtilidad: "Utilidad esperada",
-    labelMargen: "Margen esperado",
-    margenKey: "esperada",
-    view: margenView.esperada,
-    venta: vNeta,
-    gasto: gPresup,
-    restaLabel: (v, g) => `Venta neta ${v} − Presupuesto ${g}`,
-    denominador: "Venta neta",
-    extraSubLine:
-      resumen?.utilidadPresupuestada != null
-        ? `Según maestro ${compactCurrency(resumen.utilidadPresupuestada)}`
-        : undefined,
-  });
-
-  // ───────── Fila REAL ─────────
-
-  // Neto del maestro (ventaFacturada / gastoReal); debajo, lo documentado en
-  // BigQuery, también neto, para ver si reconcilian.
-  const docsVenta = resumen?.docsVentaResumen ?? 0;
-  const vFact = resumen?.ventaFacturada ?? null;
-  const ventaFacturadaKpi: Kpi = {
-    label: "Venta facturada",
-    value: vFact != null ? compactCurrency(vFact) : "—",
-    exact: vFact != null ? formatCurrency(vFact) : undefined,
-    subLines:
-      resumen?.ventaNetaDocumentada != null
-        ? [`Documentado ${compactCurrency(resumen.ventaNetaDocumentada)} · ${docsVenta} docs`]
-        : undefined,
-    warning: resumen?.flagVentaNoReconcilia ? NO_RECONCILIA : undefined,
-    badge: "Neto",
-  };
-
-  const lineasGasto = resumen?.lineasGasto ?? 0;
-  const gReal = resumen?.gastoReal ?? null;
-  const gNetoDoc = resumen?.gastoNetoDocumentado ?? null;
-  const gastoRealKpi: Kpi = {
-    label: "Gasto real (OC)",
-    value: gReal != null ? compactCurrency(gReal) : "—",
-    exact: gReal != null ? formatCurrency(gReal) : undefined,
-    subLines:
-      gNetoDoc != null
-        ? [`Documentado ${compactCurrency(gNetoDoc)} · ${lineasGasto} líneas`]
-        : undefined,
-    warning: resumen?.flagGastoNoReconcilia ? NO_RECONCILIA : undefined,
-    badge: "Neto",
-  };
-
-  // Venta facturada − gasto real, ambas netas del maestro.
-  const utilidadRealKpi = utilidadKpi({
-    labelUtilidad: "Utilidad real facturada",
-    labelMargen: "Margen real",
-    margenKey: "real",
-    view: margenView.real,
-    venta: vFact,
-    gasto: gReal,
-    restaLabel: (v, g) => `Venta fact. ${v} − Gasto ${g}`,
-    denominador: "Venta facturada",
-    extraSubLine:
-      resumen?.utilidadFinal != null
+  // Referencia del maestro cuando la combinación es la misma que la suya.
+  const maestro =
+    ventaModo === "neta" && gastoModo === "presupuestado" && resumen?.utilidadPresupuestada != null
+      ? `Según maestro ${compactCurrency(resumen.utilidadPresupuestada)}`
+      : ventaModo === "facturada" && gastoModo === "real" && resumen?.utilidadFinal != null
         ? `Utilidad final ${compactCurrency(resumen.utilidadFinal)}`
-        : undefined,
-  });
-
-  return [
-    {
-      key: "esperado",
-      label: "Esperado",
-      hint: "Lo comprometido: Nota de Venta y presupuesto",
-      kpis: [ventaNetaKpi, gastoPresupuestadoKpi, utilidadEsperadaKpi],
-    },
-    {
-      key: "real",
-      label: "Real",
-      hint: "Lo ejecutado: facturación y órdenes de compra",
-      kpis: [ventaFacturadaKpi, gastoRealKpi, utilidadRealKpi],
-    },
-  ];
-}
-
-export default function ResumenKpis({ resumen, tieneInputsExternos }: Props) {
-  const [margenView, setMargenView] = useState<Record<MargenKey, MargenView>>({
-    esperada: "utilidad",
-    real: "utilidad",
-  });
-  const rows = buildRows(resumen, tieneInputsExternos, margenView);
+        : undefined;
+  const utilidadKpi: Kpi =
+    margenView === "utilidad"
+      ? {
+          label: "Utilidad",
+          value: utilidad != null ? compactCurrency(utilidad) : "—",
+          exact: utilidad != null ? formatCurrency(utilidad) : undefined,
+          caption: ratio != null ? `Margen ${pct(ratio)}` : undefined,
+          deltaTone: tone,
+          subLines: [resta, maestro].filter((l): l is string => Boolean(l)),
+          badge: "Neto",
+        }
+      : {
+          label: "Margen",
+          value: ratio != null ? pct(ratio) : "—",
+          caption: utilidad != null ? `Utilidad ${formatCurrency(utilidad)}` : undefined,
+          deltaTone: tone,
+          subLines: resta ? [resta] : undefined,
+          badge: "Neto",
+          formula: ratio != null ? `Utilidad ÷ ${ventaModo === "neta" ? "Venta neta" : "Venta facturada"}` : undefined,
+        };
 
   return (
     <section data-pdf-section className="flex flex-col gap-6">
@@ -257,59 +259,95 @@ export default function ResumenKpis({ resumen, tieneInputsExternos }: Props) {
           Resultado del negocio
         </h2>
         <span className="font-sans text-xs text-[#666666]">
-          Montos totales extraídos de Unabase · netos, sin IVA
+          Montos totales extraídos de Unabase · netos, sin IVA · elige qué venta y qué gasto
+          comparar
         </span>
       </header>
 
-      {/* Matriz 2×3: cada fila se lee de izquierda a derecha como la resta
-          (venta − gasto = utilidad), y la comparación esperado/real es vertical. */}
-      {rows.map((row) => (
-        <div key={row.key} className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-baseline gap-2">
-            <span className="font-sans text-sm font-medium text-[#333333]">{row.label}</span>
-            <span className="font-sans text-xs text-[#999999]">{row.hint}</span>
-          </div>
-          <div
-            data-pdf-grid="kpis-3"
-            className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
-          >
-            {row.kpis.map((k) => (
-              <KpiCard
-                key={k.label}
-                k={k}
-                view={k.margenKey ? margenView[k.margenKey] : undefined}
-                onViewChange={
-                  k.margenKey
-                    ? (v) => setMargenView((cur) => ({ ...cur, [k.margenKey as MargenKey]: v }))
-                    : undefined
-                }
-              />
-            ))}
-          </div>
-        </div>
-      ))}
+      {/* Una fila que se lee como la resta: venta − gasto = utilidad. */}
+      <div data-pdf-grid="kpis-3" className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <KpiCard
+          k={ventaKpi}
+          control={
+            <Segmentado
+              ariaLabel="Qué venta usar"
+              opciones={VENTA_OPCIONES}
+              valor={ventaModo}
+              onChange={setVentaModo}
+            />
+          }
+        />
+        <KpiCard
+          k={gastoKpi}
+          control={
+            <Segmentado
+              ariaLabel="Qué gasto usar"
+              opciones={GASTO_OPCIONES}
+              valor={gastoModo}
+              onChange={setGastoModo}
+            />
+          }
+        />
+        <KpiCard
+          k={utilidadKpi}
+          control={
+            <Segmentado
+              ariaLabel="Utilidad o margen"
+              opciones={MARGEN_OPCIONES}
+              valor={margenView}
+              onChange={setMargenView}
+            />
+          }
+        />
+      </div>
     </section>
   );
 }
 
-function KpiCard({
-  k,
-  view,
-  onViewChange,
+function Segmentado<T extends string>({
+  ariaLabel,
+  opciones,
+  valor,
+  onChange,
 }: {
-  k: Kpi;
-  view?: MargenView;
-  onViewChange?: (v: MargenView) => void;
+  ariaLabel: string;
+  opciones: Opcion<T>[];
+  valor: T;
+  onChange: (v: T) => void;
 }) {
   return (
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      data-no-print="true"
+      className="inline-flex shrink-0 rounded-lg border border-[#E5E5E5] bg-white p-0.5"
+    >
+      {opciones.map((opt) => (
+        <button
+          key={opt.value}
+          type="button"
+          title={opt.title}
+          aria-pressed={valor === opt.value}
+          onClick={() => onChange(opt.value)}
+          className={`rounded-md px-2 py-0.5 font-sans text-[11px] font-medium transition-colors ${
+            valor === opt.value ? "bg-[#F0EFFE] text-[#9F99F8]" : "text-[#666666] hover:text-[#333333]"
+          }`}
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function KpiCard({ k, control }: { k: Kpi; control?: React.ReactNode }) {
+  return (
     <article
-      // min-h fijo: las cards de utilidad cambian de alto al togglear $/% y el
-      // grid estira toda la fila a la más alta; con un piso común no hay salto.
-      // El label queda de header arriba y el bloque métrica se centra en el
-      // espacio restante, para que el aire se reparta parejo (no hueco abajo).
+      // min-h fijo: el contenido cambia de alto al mover los switches y el grid
+      // estira la fila a la más alta; con un piso común no hay salto.
       className="flex min-h-[220px] flex-col rounded-lg border border-[#E5E5E5] bg-white p-6"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <p className="font-sans text-xs text-[#666666]">{k.label}</p>
           {k.badge && (
@@ -318,31 +356,7 @@ function KpiCard({
             </span>
           )}
         </div>
-        {view && onViewChange && (
-          <div
-            role="group"
-            aria-label="Utilidad o margen"
-            data-no-print="true"
-            className="inline-flex shrink-0 rounded-lg border border-[#E5E5E5] bg-white p-0.5"
-          >
-            {MARGEN_VIEW_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                title={opt.title}
-                aria-pressed={view === opt.value}
-                onClick={() => onViewChange(opt.value)}
-                className={`rounded-md px-2 py-0.5 font-sans text-[11px] font-medium transition-colors ${
-                  view === opt.value
-                    ? "bg-[#F0EFFE] text-[#9F99F8]"
-                    : "text-[#666666] hover:text-[#333333]"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        )}
+        {control}
       </div>
       <div className="flex flex-1 flex-col justify-center">
         <p className="font-display text-4xl font-bold leading-none tracking-tight text-[#333333]">
