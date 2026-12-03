@@ -5,7 +5,8 @@ import Link from "next/link";
 import { ExternalLink, Users } from "lucide-react";
 import type { CierreEventoRow, IngresoDetalleRow } from "@/lib/unabase/types";
 import { compactCurrency, formatCurrency, formatNumber } from "@/lib/unabase/formatting";
-import { REBATE_PCT_DEFAULT, rebateFrom } from "@/lib/constants/rebate";
+import { REBATE_PCT_DEFAULT } from "@/lib/constants/rebate";
+import { calcularInputsExternos, netoDeBruto } from "@/lib/unabase/inputsExternos";
 import RebatePctEditor from "@/components/cierre-negocio/RebatePctEditor";
 import TotalIngresosDonut from "@/components/cierre-negocio/TotalIngresosDonut";
 import type { PaseCuota } from "@/lib/queries/paseTemporada";
@@ -45,9 +46,9 @@ interface Props {
 
 // Los inputs externos se muestran NETOS como número principal, con el IVA y el
 // total c/IVA debajo. Tickets, cargo y FF&BB vienen brutos (IVA incluido) →
-// neto = bruto/(1+IVA). Producción de eventos propios = Chile (19%).
-const IVA_PCT = 0.19;
-const netoDe = (bruto: number): number => bruto / (1 + IVA_PCT);
+// neto = bruto/(1+IVA). Producción de eventos propios = Chile (19%). La suma
+// vive en lib/unabase/inputsExternos.ts (compartida con /onepager).
+const netoDe = netoDeBruto;
 
 // Switch Total/Percápita: divide todos los montos de Inputs Externos por los
 // asistentes del evento. Se aplica ANTES de derivar neto/IVA/total, así que
@@ -399,10 +400,6 @@ export default function EventoResumen({
   // entre las fechas que cubre; la parte del cargo entra al rebate del evento.
   const paseBruto = scale(pase?.ventaBruta ?? null);
   const paseCargoBruto = scale(pase?.cargoBruto ?? null);
-  const cargoBruto =
-    cargoEventoBruto == null && paseCargoBruto == null
-      ? null
-      : (cargoEventoBruto ?? 0) + (paseCargoBruto ?? 0);
   const marcaNeto = scale(marcaIngresoNeto);
   const marcaBruto = scale(marcaIngresoBruto);
   const mesasVipNetoEsc = scale(mesasVipNeto);
@@ -415,43 +412,35 @@ export default function EventoResumen({
   const canjeBruto = scale(canje?.bruto ?? null);
   const pct = rebatePorcentaje ?? REBATE_PCT_DEFAULT;
 
-  // Rebate: solo el pct% del cargo por servicio es ingreso Glovox. Se aplica
-  // sobre bruto y neto por igual (la proporción es lineal respecto del IVA).
-  const rebateBruto = cargoBruto != null ? rebateFrom(cargoBruto, pct) : null;
-  const rebateNeto = rebateBruto != null ? netoDe(rebateBruto) : null;
-
-  // Total ingresos = las 7 fuentes de la izquierda (el cargo entra solo como rebate).
-  const totalNeto =
-    (tBruto != null ? netoDe(tBruto) : 0) +
-    (paseBruto != null ? netoDe(paseBruto) : 0) +
-    (rebateNeto ?? 0) +
-    (fBruto != null ? netoDe(fBruto) : 0) +
-    (marcaNeto ?? 0) +
-    (mesasVipNetoEsc ?? 0) +
-    (mediosNetoEsc ?? 0) +
-    (productoNetoEsc ?? 0) +
-    (canjeNeto ?? 0);
-  const totalBruto =
-    (tBruto ?? 0) +
-    (paseBruto ?? 0) +
-    (rebateBruto ?? 0) +
-    (fBruto ?? 0) +
-    (marcaBruto ?? 0) +
-    (mesasVipBrutoEsc ?? 0) +
-    (mediosBrutoEsc ?? 0) +
-    (productoBrutoEsc ?? 0) +
-    (canjeBruto ?? 0);
-
-  // Tres grupos: lo que entra por la ticketera (tickets, pase, mesas VIP, rebate),
-  // lo que pagan las marcas (fee, medios, producto) y la venta de barra (FF&BB).
-  const ticketsGrupoNeto =
-    (tBruto != null ? netoDe(tBruto) : 0) +
-    (paseBruto != null ? netoDe(paseBruto) : 0) +
-    (mesasVipNetoEsc ?? 0) +
-    (rebateNeto ?? 0);
-  const marcasGrupoNeto =
-    (marcaNeto ?? 0) + (mediosNetoEsc ?? 0) + (productoNetoEsc ?? 0) + (canjeNeto ?? 0);
-  const ffbbGrupoNeto = fBruto != null ? netoDe(fBruto) : 0;
+  // Rebate (sobre el cargo del evento + la parte del pase), total y subtotales
+  // de los tres grupos: Tickets, Marcas y FF&BB.
+  const {
+    cargoBruto,
+    rebateBruto,
+    rebateNeto,
+    totalNeto,
+    totalBruto,
+    ticketsGrupoNeto,
+    marcasGrupoNeto,
+    ffbbGrupoNeto,
+  } = calcularInputsExternos({
+    ticketsBruto: tBruto,
+    ffbbBruto: fBruto,
+    cargoEventoBruto,
+    paseBruto,
+    paseCargoBruto,
+    marcaNeto,
+    marcaBruto,
+    mesasVipNeto: mesasVipNetoEsc,
+    mesasVipBruto: mesasVipBrutoEsc,
+    mediosNeto: mediosNetoEsc,
+    mediosBruto: mediosBrutoEsc,
+    productoNeto: productoNetoEsc,
+    productoBruto: productoBrutoEsc,
+    canjeNeto,
+    canjeBruto,
+    rebatePct: pct,
+  });
 
   const donutSlices = [
     { label: "Tickets", value: ticketsGrupoNeto },

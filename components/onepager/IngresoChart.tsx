@@ -6,11 +6,14 @@ import { BRAND, INK, seriesColor } from "@/lib/chart-colors";
 import { ChartTooltip } from "@/components/cierre-mensual/charts/ChartTooltip";
 
 // Cada fuente de ingreso mapeada a un acento de marca distinto (manual Glovox).
-// REBATE = tinte del morado (seriesColor(6), anillo 1): es "hijo" de tickets.
-// Compartido con IngresosResumen para que cards, tabla y donut lean igual.
+// REBATE = tinte del morado (seriesColor(6), anillo 1) y PASE = sombra del
+// morado (seriesColor(12), anillo 2): son "hijos" de tickets. CANJE = tinte del
+// rosa (seriesColor(8)): es "hijo" de marcas.
 export const INGRESO_COLORS: Record<string, string> = {
   TICKETS: BRAND.purple,
   REBATE: seriesColor(6),
+  PASE: seriesColor(12),
+  CANJE: seriesColor(8),
   FFBB: BRAND.green,
   MARCAS: BRAND.pink,
   "MESAS VIP": BRAND.teal,
@@ -27,7 +30,9 @@ const getColor = getIngresoColor;
 function displayLabel(ingreso: string) {
   if (ingreso === "FFBB") return "FF&BB";
   if (ingreso === "REBATE") return "Rebate";
-  if (ingreso === "MARCAS") return "Marcas";
+  if (ingreso === "MARCAS") return "Fee";
+  if (ingreso === "PASE") return "Pase de temporada";
+  if (ingreso === "CANJE") return "Canje";
   if (ingreso === "MESAS VIP") return "Mesas VIP";
   if (ingreso === "MEDIOS") return "Medios";
   if (ingreso === "PRODUCTO") return "Producto";

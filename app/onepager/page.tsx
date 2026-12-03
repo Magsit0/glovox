@@ -14,6 +14,7 @@ import {
   getOnepagerListadoKpis,
   getOnepagerFfbbConsumo,
   getOnepagerLlegadas,
+  type OnepagerEventOption,
   type OnepagerIngresoRow,
 } from "@/lib/queries/onepager";
 import { getCierreEvento, getCierreEventos } from "@/lib/queries/cierreEventos";
@@ -24,6 +25,7 @@ import {
   getMarcaClientes,
   getMarcaIngresosByEvento,
   getMarcaIngresosAggByEvento,
+  getMarcaIngresosDetalleByEvento,
   getMarcaIngresosAggMap,
   getMarcaIngresosMatrix,
 } from "@/lib/queries/marca";
@@ -32,18 +34,27 @@ import {
   getMesasVipMatrix,
   getMesasVipAggByEvento,
   getMesasVipAggMap,
+  getMesasVipDetalleByEvento,
 } from "@/lib/queries/mesasVip";
 import {
   getMarcaClientesConTag,
   getMediosMatrix,
   getMediosAggByEvento,
   getMediosAggMap,
+  getMediosDetalleByEvento,
 } from "@/lib/queries/medios";
 import {
   getMarcaClientesConTagProducto,
   getProductoMatrix,
   getProductoAggByEvento,
+  getProductoDetalleByEvento,
 } from "@/lib/queries/producto";
+import { getPaseCuotaByEvento } from "@/lib/queries/paseTemporada";
+import { getFfbbSplitByEvento } from "@/lib/queries/ffbbSplit";
+import { canjeDeDocumentos } from "@/lib/unabase/canje";
+import { calcularInputsExternos, netoDeBruto } from "@/lib/unabase/inputsExternos";
+import { onepagerSinCargaDe } from "@/lib/unabase/edicionAnterior";
+import type { CierreEventoRow as CierreEventoResumenRow } from "@/lib/unabase/types";
 import {
   getOnepagerCostosMap,
   getOnepagerFacturacionMap,
@@ -55,6 +66,7 @@ import EventSelector from "@/components/onepager/EventSelector";
 import BrutalChartPanel from "@/components/onepager/BrutalChartPanel";
 import IngresoChart from "@/components/onepager/IngresoChart";
 import IngresosResumen from "@/components/onepager/IngresosResumen";
+import EventoResumen from "@/components/cierre-negocio/EventoResumen";
 import DetalleTabs from "@/components/onepager/DetalleTabs";
 import OnepagerListadoTable, {
   type OnepagerListadoTableRow,
@@ -69,14 +81,16 @@ function Skeleton() {
   );
 }
 
+// Misma grilla que "Inputs externos" (EventoResumen): Tickets arriba, Marcas
+// (3) + FF&BB (1) abajo, y el total a la derecha.
 function CardsSkeleton() {
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-4 animate-pulse">
-      <div className="flex flex-col gap-6 lg:col-span-3">
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
-          <Skeleton /><Skeleton /><Skeleton />
+      <div className="flex flex-col gap-8 lg:col-span-3">
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <Skeleton /><Skeleton /><Skeleton /><Skeleton />
         </div>
-        <div className="grid grid-cols-2 gap-6 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
           <Skeleton /><Skeleton /><Skeleton /><Skeleton />
         </div>
       </div>
@@ -170,7 +184,10 @@ export default async function OnepagerPage({
         </div>
 
         <Suspense fallback={<CardsSkeleton />}>
-          <ResumenSection eventoId={eventoId} />
+          <ResumenSection
+            eventoId={eventoId}
+            evento={events.find((e) => e.eventoId === eventoId) ?? null}
+          />
         </Suspense>
 
         <Suspense fallback={<Skeleton />}>
@@ -304,10 +321,16 @@ async function ListadoSection() {
  * Todo lo que necesitan ResumenSection e IngresoSection. `cache()` dedupea
  * entre ambas dentro del mismo render (cada Suspense lo pide por su lado).
  *
- * Rebate — MISMO criterio que /cierre-negocio: % imputado por evento
- * (`rebate_config`, default 55%, editable desde ambos dashboards) sobre el cargo
- * por servicio REAL (cierreEventos.TotalCargoServicio, bruto). El rebate
- * modelado Venta × 15% × 55% que vivía en el SQL se retiró el 2026-09-02.
+ * Inputs externos — MISMA aritmética que /cierre-negocio
+ * (lib/unabase/inputsExternos.ts, compartida con EventoResumen):
+ *  - Venta tickets, FF&BB y cargo por servicio desde ticketsAndAABB.cierreEventos
+ *    (bruto ÷ 1,19). Si el evento aún no está en cierreEventos (se recalcula los
+ *    lunes), tickets y FF&BB caen a glovox.tickets / onfire.soldItems.
+ *  - Pase de temporada: venta y cargo del pase ÷ fechas (getPaseCuotaByEvento);
+ *    su parte del cargo entra al rebate.
+ *  - Rebate: % imputado por evento (`rebate_config`, default 55%, editable desde
+ *    ambos dashboards) sobre el cargo del evento + la parte del pase.
+ *  - Canje: facturas CANJE de Unabase del evento, solo en EVENTOS_CON_CANJE.
  */
 const loadEventoResumen = cache(async function loadEventoResumen(eventoId: string) {
   const [
@@ -321,6 +344,8 @@ const loadEventoResumen = cache(async function loadEventoResumen(eventoId: strin
     productoAgg,
     costos,
     facturas,
+    pase,
+    ffbbSplit,
   ] = await Promise.all([
     getOnepagerKpis(eventoId),
     getOnepagerByIngreso(eventoId),
@@ -332,16 +357,52 @@ const loadEventoResumen = cache(async function loadEventoResumen(eventoId: strin
     getProductoAggByEvento(eventoId),
     getOnepagerCostosByEvento(eventoId),
     getOnepagerFacturasByEvento(eventoId),
+    getPaseCuotaByEvento(eventoId),
+    getFfbbSplitByEvento(eventoId).catch(() => null),
   ]);
-  const cargoBruto = cierre?.totalCargoServicio ?? null;
-  const rebateBruto = cargoBruto != null ? rebateFrom(cargoBruto, rebatePct) : null;
+  const ticketsBruto = cierre ? cierre.totalVentaTickets : kpis.ventaTickets;
+  const ffbbBruto = cierre ? cierre.totalVentaFfbb : kpis.ventaFfBb;
+  const cargoEventoBruto = cierre?.totalCargoServicio ?? null;
+  const canje = canjeDeDocumentos(
+    eventoId,
+    facturas.map((f) => ({
+      folio: f.folio,
+      cliente: f.cliente.trim(),
+      items: f.itemsDescripciones,
+      neto: f.ventaNeta,
+      bruto: f.ventaBruta,
+    })),
+  );
+  const totales = calcularInputsExternos({
+    ticketsBruto,
+    ffbbBruto,
+    cargoEventoBruto,
+    paseBruto: pase?.ventaBruta ?? null,
+    paseCargoBruto: pase?.cargoBruto ?? null,
+    marcaNeto: marcaAgg.ventaNeto,
+    marcaBruto: marcaAgg.ventaBruto,
+    mesasVipNeto: mesasVipAgg.ventaNeto,
+    mesasVipBruto: mesasVipAgg.ventaBruto,
+    mediosNeto: mediosAgg.ventaNeto,
+    mediosBruto: mediosAgg.ventaBruto,
+    productoNeto: productoAgg.ventaNeto,
+    productoBruto: productoAgg.ventaBruto,
+    canjeNeto: canje?.neto ?? null,
+    canjeBruto: canje?.bruto ?? null,
+    rebatePct,
+  });
   return {
     kpis,
     byIngreso,
     cierre,
     rebatePct,
-    cargoBruto,
-    rebateBruto,
+    ticketsBruto,
+    ffbbBruto,
+    cargoEventoBruto,
+    pase,
+    ffbbSplit,
+    canje,
+    totales,
     marcaAgg,
     mesasVipAgg,
     mediosAgg,
@@ -353,30 +414,69 @@ const loadEventoResumen = cache(async function loadEventoResumen(eventoId: strin
 
 // ---------- Sections ----------
 
-async function ResumenSection({ eventoId }: { eventoId: string }) {
-  const d = await loadEventoResumen(eventoId);
+async function ResumenSection({
+  eventoId,
+  evento,
+}: {
+  eventoId: string;
+  evento: OnepagerEventOption | null;
+}) {
+  const [d, marcaDetalle, mesasVipDetalle, mediosDetalle, productoDetalle] = await Promise.all([
+    loadEventoResumen(eventoId),
+    getMarcaIngresosDetalleByEvento(eventoId),
+    getMesasVipDetalleByEvento(eventoId),
+    getMediosDetalleByEvento(eventoId),
+    getProductoDetalleByEvento(eventoId),
+  ]);
   const facturadoNeto = d.facturas.reduce((a, f) => a + f.ventaNeta, 0);
   const facturadoBruto = d.facturas.reduce((a, f) => a + f.ventaBruta, 0);
+  // Fila con la forma que espera EventoResumen (la de /cierre-negocio).
+  const eventoResumen: CierreEventoResumenRow = {
+    EventoID: eventoId,
+    nombreGlovox: evento?.nombre || eventoId,
+    categoriaEvento: evento?.categoriaEvento ?? "",
+    totalVentaTickets: d.ticketsBruto,
+    totalCargoServicio: d.cargoEventoBruto,
+    totalVentaFfbb: d.ffbbBruto,
+    totalAsistentes: d.cierre?.totalAsistentes ?? null,
+  };
   return (
-    <IngresosResumen
-      eventoId={eventoId}
-      ventaTicketsBruto={d.kpis.ventaTickets}
-      ventaFfBbBruto={d.kpis.ventaFfBb}
-      cargoServicioBruto={d.cargoBruto}
-      rebatePct={d.rebatePct}
-      marcas={{ neto: d.marcaAgg.ventaNeto, bruto: d.marcaAgg.ventaBruto }}
-      mesasVip={{ neto: d.mesasVipAgg.ventaNeto, bruto: d.mesasVipAgg.ventaBruto }}
-      medios={{ neto: d.mediosAgg.ventaNeto, bruto: d.mediosAgg.ventaBruto }}
-      producto={{ neto: d.productoAgg.ventaNeto, bruto: d.productoAgg.ventaBruto }}
-      costos={{
-        neto: d.costos.resumen.gastoNeto,
-        bruto: d.costos.resumen.gastoBruto,
-        lineas: d.costos.resumen.lineas,
-        negocios: d.costos.negocios.length,
-      }}
-      facturado={{ neto: facturadoNeto, bruto: facturadoBruto, docs: d.facturas.length }}
-      asistentes={d.cierre?.totalAsistentes ?? null}
-    />
+    <div className="flex flex-col gap-6">
+      {/* Mismo bloque "Inputs externos" que /cierre-negocio. Sin "Editar en
+          ONEPAGER" en la nube de detalle: ya se está en el ONEPAGER. */}
+      <EventoResumen
+        evento={eventoResumen}
+        eventoId={eventoId}
+        marcaIngresoNeto={d.marcaAgg.ventaNeto}
+        marcaIngresoBruto={d.marcaAgg.ventaBruto}
+        mesasVipNeto={d.mesasVipAgg.ventaNeto}
+        mesasVipBruto={d.mesasVipAgg.ventaBruto}
+        mediosNeto={d.mediosAgg.ventaNeto}
+        mediosBruto={d.mediosAgg.ventaBruto}
+        productoNeto={d.productoAgg.ventaNeto}
+        productoBruto={d.productoAgg.ventaBruto}
+        rebatePorcentaje={d.rebatePct}
+        marcaDetalle={marcaDetalle}
+        mesasVipDetalle={mesasVipDetalle}
+        mediosDetalle={mediosDetalle}
+        productoDetalle={productoDetalle}
+        pase={d.pase}
+        ffbbSplit={d.ffbbSplit}
+        canje={d.canje}
+        onepagerSinCarga={onepagerSinCargaDe(evento?.fechaEvento)}
+        puedeEditarOnepager={false}
+      />
+      <IngresosResumen
+        ingresosNeto={d.totales.totalNeto}
+        costos={{
+          neto: d.costos.resumen.gastoNeto,
+          bruto: d.costos.resumen.gastoBruto,
+          lineas: d.costos.resumen.lineas,
+          negocios: d.costos.negocios.length,
+        }}
+        facturado={{ neto: facturadoNeto, bruto: facturadoBruto, docs: d.facturas.length }}
+      />
+    </div>
   );
 }
 
@@ -433,10 +533,12 @@ function labelIngreso(ingreso: string): string {
   if (ingreso === "FFBB") return "FF&BB";
   if (ingreso === "TICKETS") return "Tickets";
   if (ingreso === "REBATE") return "Rebate";
-  if (ingreso === "MARCAS") return "Marcas";
+  if (ingreso === "PASE") return "Pase de temporada";
+  if (ingreso === "MARCAS") return "Fee";
   if (ingreso === "MESAS VIP") return "Mesas VIP";
   if (ingreso === "MEDIOS") return "Medios";
   if (ingreso === "PRODUCTO") return "Producto";
+  if (ingreso === "CANJE") return "Canje";
   return ingreso;
 }
 
@@ -454,11 +556,12 @@ async function IngresoSection({ eventoId }: { eventoId: string }) {
   const totalAsistentes = d.cierre?.totalAsistentes ?? null;
   const hasAttendees = totalAsistentes != null && totalAsistentes > 0;
 
-  // Todo en NETO (misma base que las cards y que /cierre-negocio): tickets y
-  // FF&BB vienen brutos de BigQuery → neto = ÷1,19; las imputaciones manuales
-  // (Neon) ya traen neto y bruto; el rebate se deriva del cargo por servicio.
+  // Todo en NETO y con los mismos montos que "Inputs externos" (arriba) y
+  // /cierre-negocio: tickets, pase, rebate y FF&BB vienen brutos → neto = ÷1,19
+  // sin redondear (así el total cuadra al peso con el de arriba); las
+  // imputaciones manuales (Neon) y el canje ya traen neto y bruto.
   const desdeBruto = (ingreso: string, bruto: number, qtty: number | null): IngresoFila => {
-    const neto = brutoToNeto(bruto);
+    const neto = netoDeBruto(bruto);
     return { ingreso, neto, iva: bruto - neto, bruto, qtty };
   };
   const manual = (
@@ -472,13 +575,30 @@ async function IngresoSection({ eventoId }: { eventoId: string }) {
     qtty: agg.qtty,
   });
 
+  // Montos de tickets y FF&BB = los de las cards (cierreEventos, o la ticketera
+  // y OnFire si el evento aún no está ahí); la cantidad sale de la ticketera y OnFire.
+  const qttyDe = (ingreso: string) =>
+    d.byIngreso.find((r) => r.ingreso === ingreso)?.qtty ?? null;
   const data: IngresoFila[] = [
-    ...d.byIngreso.map((r) => desdeBruto(r.ingreso, r.venta, r.qtty)),
-    ...(d.rebateBruto != null ? [desdeBruto("REBATE", d.rebateBruto, null)] : []),
+    ...(d.ticketsBruto != null ? [desdeBruto("TICKETS", d.ticketsBruto, qttyDe("TICKETS"))] : []),
+    ...(d.pase ? [desdeBruto("PASE", d.pase.ventaBruta, null)] : []),
+    ...(d.totales.rebateBruto != null ? [desdeBruto("REBATE", d.totales.rebateBruto, null)] : []),
+    ...(d.ffbbBruto != null ? [desdeBruto("FFBB", d.ffbbBruto, qttyDe("FFBB"))] : []),
     manual("MARCAS", d.marcaAgg),
     manual("MESAS VIP", d.mesasVipAgg),
     manual("MEDIOS", d.mediosAgg),
     manual("PRODUCTO", d.productoAgg),
+    ...(d.canje
+      ? [
+          {
+            ingreso: "CANJE",
+            neto: d.canje.neto,
+            iva: d.canje.bruto - d.canje.neto,
+            bruto: d.canje.bruto,
+            qtty: null,
+          },
+        ]
+      : []),
   ].sort((a, b) => b.neto - a.neto);
 
   const totalNeto = data.reduce((a, r) => a + r.neto, 0);
@@ -498,7 +618,8 @@ async function IngresoSection({ eventoId }: { eventoId: string }) {
   return (
     <BrutalChartPanel title="Ingresos por fuente">
       <p className="font-sans text-xs text-[#666666] -mt-2 mb-4">
-        Montos netos (sin IVA). Rebate = {d.rebatePct}% del cargo por servicio.
+        Montos netos (sin IVA), los mismos de Inputs externos. Rebate = {d.rebatePct}% del
+        cargo por servicio{d.pase ? " (incluye la parte del pase)" : ""}.
         Percápita = neto / asistentes
         {hasAttendees ? ` (${totalAsistentes!.toLocaleString("es-CL")})` : " (sin asistentes en cierreEventos)"}.
       </p>
