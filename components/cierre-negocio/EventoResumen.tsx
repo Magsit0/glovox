@@ -10,6 +10,7 @@ import RebatePctEditor from "@/components/cierre-negocio/RebatePctEditor";
 import TotalIngresosDonut from "@/components/cierre-negocio/TotalIngresosDonut";
 import type { PaseCuota } from "@/lib/queries/paseTemporada";
 import type { FfbbSplit } from "@/lib/queries/ffbbSplit";
+import type { Canje } from "@/lib/unabase/canje";
 
 interface Props {
   evento: CierreEventoRow;
@@ -38,6 +39,8 @@ interface Props {
   puedeEditarOnepager?: boolean;
   /** Venta FF&BB de OnFire separada en comida y bebidas (bruto). */
   ffbbSplit?: FfbbSplit | null;
+  /** Facturas de canje del negocio (solo eventos habilitados en lib/unabase/canje.ts). */
+  canje?: Canje | null;
 }
 
 // Los inputs externos se muestran NETOS como número principal, con el IVA y el
@@ -74,6 +77,8 @@ interface Metric {
   detalle?: IngresoDetalleRow[];
   /** Sin dato cargado: el valor se pinta atenuado. */
   sinCarga?: boolean;
+  /** El dato se edita en ONEPAGER: la nube de detalle ofrece el link. */
+  editableEnOnepager?: boolean;
 }
 
 const SIN_CARGA = "Sin carga";
@@ -118,6 +123,7 @@ function onepagerMetric(
     total: hasIva ? compactCurrency(bruto) : undefined,
     source,
     detalle,
+    editableEnOnepager: true,
   };
 }
 
@@ -199,7 +205,7 @@ function MetricCard({
   const hasDetalle = !!m.detalle && m.detalle.length > 0;
   return (
     <article
-      className={`relative flex h-full min-h-[220px] flex-col self-stretch rounded-lg border border-[#E5E5E5] bg-[#F0EFFE] p-6 ${
+      className={`relative flex h-full flex-col self-stretch rounded-lg border border-[#E5E5E5] bg-[#F0EFFE] p-6 ${
         hasDetalle ? "group cursor-help" : ""
       }`}
     >
@@ -235,7 +241,12 @@ function MetricCard({
       {/* mt-auto: el source siempre queda al pie, así todas las cards se leen
           alineadas abajo aunque su contenido intermedio (ej. Rebate) sea más largo. */}
       <p className="mt-auto pt-3 font-sans text-xs text-[#999999]">{m.source}</p>
-      {hasDetalle && <DetalleTooltip detalle={m.detalle!} puedeEditarOnepager={puedeEditarOnepager} />}
+      {hasDetalle && (
+        <DetalleTooltip
+          detalle={m.detalle!}
+          puedeEditarOnepager={puedeEditarOnepager && !!m.editableEnOnepager}
+        />
+      )}
     </article>
   );
 }
@@ -317,6 +328,34 @@ function FfbbSplitDetalle({ bebidasNeto, comidaNeto }: { bebidasNeto: number; co
   );
 }
 
+/** FF&BB a todo el ancho (cuando Marcas ocupa su propia fila): el monto a la
+ *  izquierda y la división bebidas/comida a la derecha, alineada con las
+ *  columnas 3-4 de la grilla de arriba. */
+function FfbbWideCard({ m, split }: { m: Metric; split: React.ReactNode }) {
+  return (
+    <article className="grid grid-cols-1 gap-6 rounded-lg border border-[#E5E5E5] bg-[#F0EFFE] p-6 lg:grid-cols-2 lg:items-center">
+      <div>
+        <p className="font-sans text-xs text-[#666666]">{m.label}</p>
+        <p className="mt-2 font-display text-4xl font-bold leading-none tracking-tight text-[#333333]">
+          {m.neto}
+        </p>
+        {m.netoExacto && (
+          <p className="mt-1.5 font-sans text-sm tabular-nums text-[#666666]">{m.netoExacto}</p>
+        )}
+        {m.iva && m.total && (
+          <p className="mt-3 font-sans text-xs text-[#666666]">
+            <span className="text-[#999999]">IVA</span> {m.iva}
+            <span className="text-[#999999]">{"  ·  "}</span>
+            <span className="text-[#999999]">Con IVA</span> {m.total}
+          </p>
+        )}
+        <p className="mt-3 font-sans text-xs text-[#999999]">{m.source}</p>
+      </div>
+      {split}
+    </article>
+  );
+}
+
 export default function EventoResumen({
   evento,
   eventoId,
@@ -337,6 +376,7 @@ export default function EventoResumen({
   onepagerSinCarga = false,
   puedeEditarOnepager = false,
   ffbbSplit = null,
+  canje = null,
 }: Props) {
   const [valorMode, setValorMode] = useState<ValorMode>("total");
   const asistentes = evento.totalAsistentes;
@@ -371,6 +411,8 @@ export default function EventoResumen({
   const mediosBrutoEsc = scale(mediosBruto);
   const productoNetoEsc = scale(productoNeto);
   const productoBrutoEsc = scale(productoBruto);
+  const canjeNeto = scale(canje?.neto ?? null);
+  const canjeBruto = scale(canje?.bruto ?? null);
   const pct = rebatePorcentaje ?? REBATE_PCT_DEFAULT;
 
   // Rebate: solo el pct% del cargo por servicio es ingreso Glovox. Se aplica
@@ -387,7 +429,8 @@ export default function EventoResumen({
     (marcaNeto ?? 0) +
     (mesasVipNetoEsc ?? 0) +
     (mediosNetoEsc ?? 0) +
-    (productoNetoEsc ?? 0);
+    (productoNetoEsc ?? 0) +
+    (canjeNeto ?? 0);
   const totalBruto =
     (tBruto ?? 0) +
     (paseBruto ?? 0) +
@@ -396,7 +439,8 @@ export default function EventoResumen({
     (marcaBruto ?? 0) +
     (mesasVipBrutoEsc ?? 0) +
     (mediosBrutoEsc ?? 0) +
-    (productoBrutoEsc ?? 0);
+    (productoBrutoEsc ?? 0) +
+    (canjeBruto ?? 0);
 
   // Tres grupos: lo que entra por la ticketera (tickets, pase, mesas VIP, rebate),
   // lo que pagan las marcas (fee, medios, producto) y la venta de barra (FF&BB).
@@ -405,7 +449,8 @@ export default function EventoResumen({
     (paseBruto != null ? netoDe(paseBruto) : 0) +
     (mesasVipNetoEsc ?? 0) +
     (rebateNeto ?? 0);
-  const marcasGrupoNeto = (marcaNeto ?? 0) + (mediosNetoEsc ?? 0) + (productoNetoEsc ?? 0);
+  const marcasGrupoNeto =
+    (marcaNeto ?? 0) + (mediosNetoEsc ?? 0) + (productoNetoEsc ?? 0) + (canjeNeto ?? 0);
   const ffbbGrupoNeto = fBruto != null ? netoDe(fBruto) : 0;
 
   const donutSlices = [
@@ -430,7 +475,9 @@ export default function EventoResumen({
     total: rebateBruto != null ? compactCurrency(rebateBruto) : undefined,
     source: "desde Punto Ticket",
     extra: (
-      <div className="flex flex-col gap-1">
+      // Compacto a propósito: es la tarjeta más alta y fija el alto de su fila.
+      // El cargo con IVA queda en el title (hover) para no sumar otra línea.
+      <div className="flex flex-col gap-0.5">
         {eventoId ? (
           <RebatePctEditor eventoId={eventoId} porcentaje={pct} />
         ) : (
@@ -439,15 +486,14 @@ export default function EventoResumen({
           </span>
         )}
         {cargoBruto != null && (
-          <span className="font-sans text-xs text-[#999999]">
-            Cargo por servicio {compactCurrency(netoDe(cargoBruto))} neto ·{" "}
-            {compactCurrency(cargoBruto)} con IVA
-          </span>
-        )}
-        {paseCargoBruto != null && paseCargoBruto > 0 && (
-          <span className="font-sans text-xs text-[#999999]">
-            Incluye {compactCurrency(netoDe(paseCargoBruto))} neto del cargo del
-            pase
+          <span
+            className="font-sans text-xs text-[#999999]"
+            title={`Cargo por servicio ${formatCurrency(netoDe(cargoBruto))} neto · ${formatCurrency(cargoBruto)} con IVA`}
+          >
+            de {compactCurrency(netoDe(cargoBruto))} neto
+            {paseCargoBruto != null && paseCargoBruto > 0
+              ? ` · ${compactCurrency(netoDe(paseCargoBruto))} del pase`
+              : ""}
           </span>
         )}
       </div>
@@ -492,7 +538,27 @@ export default function EventoResumen({
     onepagerMetric("Fee", marcaNeto, marcaBruto, "desde ONEPAGER", marcaDetalle, sinFilas(marcaDetalle)),
     onepagerMetric("Medios", mediosNetoEsc, mediosBrutoEsc, "desde ONEPAGER", mediosDetalle, sinFilas(mediosDetalle)),
     onepagerMetric("Producto", productoNetoEsc, productoBrutoEsc, "desde ONEPAGER", productoDetalle, sinFilas(productoDetalle)),
+    // Canje: facturas de Unabase con ítem CANJE (neto y bruto exactos del documento).
+    ...(canje && canjeNeto != null && canjeBruto != null
+      ? [
+          {
+            label: "Canje",
+            neto: compactCurrency(canjeNeto),
+            netoExacto: formatCurrency(canjeNeto),
+            iva: compactCurrency(canjeBruto - canjeNeto),
+            total: compactCurrency(canjeBruto),
+            source: `desde Unabase · ${canje.docs.length === 1 ? "factura" : "facturas"} ${canje.docs.map((d) => d.folio).join(", ")}`,
+            detalle: canje.docs.map((d) => ({
+              cliente: `${d.cliente} · F ${d.folio}`,
+              monto: scale(d.neto) ?? 0,
+            })),
+          } satisfies Metric,
+        ]
+      : []),
   ];
+  const marcasDetalle = canje ? "Fee, medios, producto y canje" : "Fee, medios y producto";
+  // Con canje, Marcas ocupa su propia fila de 4 y FF&BB baja a una fila completa.
+  const marcasFilaCompleta = grupoMarcas.length === 4;
   const ffbbMetric: Metric = {
     ...brutoMetric("Venta FF&BB", fBruto, "desde OnFire"),
     extra:
@@ -593,32 +659,72 @@ export default function EventoResumen({
               ))}
             </div>
           </div>
-          <div data-pdf-grid="grupos-3-1" className="grid grid-cols-1 gap-6 lg:grid-cols-4">
-            <div className="flex flex-col gap-4 lg:col-span-3">
-              <GrupoHeader
-                nombre="Marcas"
-                detalle="Fee, medios y producto"
-                neto={marcasGrupoNeto}
-                totalNeto={totalNeto}
-              />
-              <div data-pdf-grid="kpis-3" className="grid flex-1 grid-cols-1 gap-6 sm:grid-cols-3">
-                {grupoMarcas.map((m) => (
-                  <MetricCard key={m.label} m={m} puedeEditarOnepager={puedeEditarOnepager} />
-                ))}
+          {marcasFilaCompleta ? (
+            <>
+              <div className="flex flex-col gap-4">
+                <GrupoHeader
+                  nombre="Marcas"
+                  detalle={marcasDetalle}
+                  neto={marcasGrupoNeto}
+                  totalNeto={totalNeto}
+                />
+                <div
+                  data-pdf-grid="kpis-4"
+                  className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4"
+                >
+                  {grupoMarcas.map((m) => (
+                    <MetricCard key={m.label} m={m} puedeEditarOnepager={puedeEditarOnepager} />
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-col gap-4">
+                <GrupoHeader
+                  nombre="FF&BB"
+                  detalle="Bebidas y comida"
+                  neto={ffbbGrupoNeto}
+                  totalNeto={totalNeto}
+                />
+                <FfbbWideCard
+                  m={ffbbMetric}
+                  split={
+                    comidaNeto != null && fBruto != null ? (
+                      <FfbbSplitDetalle
+                        bebidasNeto={netoDe(fBruto) - comidaNeto}
+                        comidaNeto={comidaNeto}
+                      />
+                    ) : null
+                  }
+                />
+              </div>
+            </>
+          ) : (
+            <div data-pdf-grid="grupos-3-1" className="grid grid-cols-1 gap-6 lg:grid-cols-4">
+              <div className="flex flex-col gap-4 lg:col-span-3">
+                <GrupoHeader
+                  nombre="Marcas"
+                  detalle={marcasDetalle}
+                  neto={marcasGrupoNeto}
+                  totalNeto={totalNeto}
+                />
+                <div data-pdf-grid="kpis-3" className="grid flex-1 grid-cols-1 gap-6 sm:grid-cols-3">
+                  {grupoMarcas.map((m) => (
+                    <MetricCard key={m.label} m={m} puedeEditarOnepager={puedeEditarOnepager} />
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-col gap-4">
+                <GrupoHeader
+                  nombre="FF&BB"
+                  detalle="Bebidas y comida"
+                  neto={ffbbGrupoNeto}
+                  totalNeto={totalNeto}
+                />
+                <div className="flex flex-1 flex-col">
+                  <MetricCard m={ffbbMetric} puedeEditarOnepager={puedeEditarOnepager} />
+                </div>
               </div>
             </div>
-            <div className="flex flex-col gap-4">
-              <GrupoHeader
-                nombre="FF&BB"
-                detalle="Bebidas y comida"
-                neto={ffbbGrupoNeto}
-                totalNeto={totalNeto}
-              />
-              <div className="flex flex-1 flex-col">
-                <MetricCard m={ffbbMetric} puedeEditarOnepager={puedeEditarOnepager} />
-              </div>
-            </div>
-          </div>
+          )}
         </div>
 
         {/* Spotlight KPI (docs/STYLE_DASHBOARD.md): única card con relleno de

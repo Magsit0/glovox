@@ -24,6 +24,7 @@ import TopProveedoresChart from "@/components/cierre-negocio/TopProveedoresChart
 import OcStatusPanel from "@/components/cierre-negocio/OcStatusPanel";
 import ResumenKpis from "@/components/cierre-negocio/ResumenKpis";
 import EventoResumen from "@/components/cierre-negocio/EventoResumen";
+import { canjeDelEvento } from "@/lib/unabase/canje";
 import EdicionAnteriorSection from "@/components/cierre-negocio/EdicionAnteriorSection";
 import { onepagerSinCargaDe } from "@/lib/unabase/edicionAnterior";
 import VentasSection from "@/components/cierre-negocio/VentasSection";
@@ -642,6 +643,7 @@ export default async function CierreNegocioPage({ searchParams }: PageProps) {
           productoDetalle={detail.productoDetalle}
           pase={detail.pase}
           ffbbSplit={detail.ffbbSplit}
+          canje={canjeDelEvento(detail.eventoId, detail.ventas)}
           onepagerSinCarga={onepagerSinCarga}
           puedeEditarOnepager={canAccessPath(permissions, "/onepager")}
         />
