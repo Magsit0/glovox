@@ -275,8 +275,36 @@ const VENTAS_AGGREGATE_SQL = `
 // Resumen del negocio (marts.finanzas_negocios): cifras maestro (API Unabase)
 // + su contraparte documentada en BQ + flags de reconciliación entre ambas.
 // Reemplaza a agg.ventas/agg.margenRealFacturado como fuente de ResumenKpis.
+// `dif`: ítems donde el costo real del ítem (presupuesto) no calza con la suma
+// de sus líneas de gasto, y cuántos de ellos NO tienen ninguna línea con el
+// Error # 53 de la API de Unabase (rendiciones FXR con montos por ítem mal
+// repartidos). Si todos los ítems descuadrados tienen Error # 53, el flag de
+// "no reconcilia" queda explicado por ese error y la UI lo muestra como nota.
 const RESUMEN_SQL = `
+  WITH i AS (
+    SELECT llave_item, SUM(IFNULL(gasto_real_item, 0)) AS real_item
+    FROM ${PRESUPUESTO_ITEMS}
+    WHERE CAST(negocio_id AS STRING) = @id
+    GROUP BY 1
+  ),
+  g AS (
+    SELECT llave_item, SUM(IFNULL(gasto_neto, 0)) AS lineas,
+           LOGICAL_OR(IFNULL(flag_doc_error53, FALSE)) AS e53
+    FROM ${GASTOS}
+    WHERE CAST(negocio_id AS STRING) = @id
+    GROUP BY 1
+  ),
+  dif AS (
+    SELECT
+      COUNTIF(ABS(IFNULL(i.real_item, 0) - IFNULL(g.lineas, 0)) > 1) AS itemsDescuadrados,
+      COUNTIF(ABS(IFNULL(i.real_item, 0) - IFNULL(g.lineas, 0)) > 1
+              AND NOT IFNULL(g.e53, FALSE)) AS itemsDescuadradosSinError53
+    FROM i FULL JOIN g USING (llave_item)
+  )
   SELECT
+    SAFE_CAST(gasto_neto_documentado_total AS FLOAT64) AS gastoNetoDocumentadoTotal,
+    dif.itemsDescuadrados AS gastoItemsDescuadrados,
+    dif.itemsDescuadradosSinError53 AS gastoItemsDescuadradosSinError53,
     SAFE_CAST(venta_neta AS FLOAT64) AS ventaNeta,
     SAFE_CAST(venta_bruta AS FLOAT64) AS ventaBruta,
     SAFE_CAST(venta_facturada AS FLOAT64) AS ventaFacturada,
@@ -307,6 +335,7 @@ const RESUMEN_SQL = `
     -- asignación (= creación en Unabase). Misma regla que /cierre-mensual.
     CAST(COALESCE(fecha_evento, fecha_realizacion, fecha_asignacion) AS STRING) AS fechaFinanciera
   FROM ${NEGOCIOS}
+  CROSS JOIN dif
   WHERE CAST(negocio_id AS STRING) = @id
     AND NOT es_interno_glovox
   LIMIT 1

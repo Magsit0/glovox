@@ -593,7 +593,8 @@ export default function InstructivoFinanzas({ permisos }: { permisos: DashboardP
             <Paso n={4}>
               <strong>Avisos:</strong> <em>No reconcilia con lo documentado</em> indica que el gasto
               de las órdenes de compra ($212.4M) no coincide con el de las facturas recibidas
-              ($216.6M). Se ajusta al justificar el gasto.
+              ($216.6M). Se ajusta al justificar el gasto. Si la diferencia viene de un error
+              conocido de Unabase (Error # 53), aparece como nota gris y no como aviso.
             </Paso>
             <Paso n={5}>
               <strong>Utilidad real facturada:</strong> $84.1M, 28,4% de la venta. El selector $ / %

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Info } from "lucide-react";
 import type { NegocioItemRow, NegocioResumenRow } from "@/lib/unabase/types";
 import { compactCurrency, formatCurrency, formatNumber } from "@/lib/unabase/formatting";
 
@@ -63,6 +63,8 @@ interface Kpi {
   subLines?: string[];
   /** Maestro Unabase vs. documentado en BQ no reconcilian (dato de calidad, no depende del modo). */
   warning?: string;
+  /** Nota neutra (gris): una diferencia ya explicada, que no es para alarmarse. */
+  note?: { text: string; title: string };
   /** Texto de la insignia ("Neto" en todas las cards). */
   badge?: string;
   /** Nota sutil en verde — ej. qué otra cifra del dashboard debería calzar con esta. */
@@ -84,6 +86,34 @@ function marginTone(value: number): Tone {
 }
 
 const NO_RECONCILIA = "No reconcilia con lo documentado";
+
+/**
+ * Aviso del gasto real frente a lo documentado. Si todos los ítems descuadrados
+ * tienen líneas con el Error # 53 de la API de Unabase (rendiciones FXR cuyos
+ * montos por ítem llegan mal repartidos, aunque el total del documento está
+ * bien), la diferencia ya está explicada: nota gris en vez de alerta rosada.
+ * Reportado a Unabase el 3-dic-2026.
+ */
+function avisoGastoReal(
+  resumen: NegocioResumenRow | null,
+  gReal: number | null,
+): Pick<Kpi, "warning" | "note"> {
+  if (!resumen?.flagGastoNoReconcilia) return {};
+  const descuadrados = Number(resumen.gastoItemsDescuadrados ?? 0);
+  const sinError53 = Number(resumen.gastoItemsDescuadradosSinError53 ?? 0);
+  if (descuadrados === 0 || sinError53 > 0) return { warning: NO_RECONCILIA };
+  const docTotal = resumen.gastoNetoDocumentadoTotal;
+  const dif = gReal != null && docTotal != null ? Math.abs(gReal - docTotal) : null;
+  return {
+    note: {
+      text: `${dif != null ? `Difiere ${compactCurrency(dif)} de lo documentado` : "Difiere de lo documentado"} por un error de Unabase`,
+      title:
+        "El total del gasto real es correcto. La diferencia viene de rendiciones de fondos por rendir " +
+        "que la API de Unabase entrega con los montos por ítem mal repartidos (Error # 53). " +
+        "Ya está reportado a Unabase.",
+    },
+  };
+}
 
 function pct(ratio: number): string {
   return `${(ratio * 100).toFixed(1)}%`;
@@ -192,7 +222,7 @@ export default function ResumenKpis({ resumen, tieneInputsExternos, items }: Pro
           : []),
         ...(!comprasCerradas ? ["Compras abiertas: puede subir"] : []),
       ],
-      warning: resumen?.flagGastoNoReconcilia ? NO_RECONCILIA : undefined,
+      ...avisoGastoReal(resumen, gReal),
       badge: "Neto",
     };
   } else {
@@ -394,6 +424,12 @@ function KpiCard({ k, control }: { k: Kpi; control?: React.ReactNode }) {
           <div className="mt-2 flex items-center gap-1.5">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#ED75A0]" />
             <span className="font-sans text-[11px] font-medium text-[#ED75A0]">{k.warning}</span>
+          </div>
+        )}
+        {k.note && (
+          <div className="mt-2 flex items-center gap-1.5" title={k.note.title}>
+            <Info className="h-3.5 w-3.5 shrink-0 text-[#999999]" />
+            <span className="font-sans text-[11px] text-[#999999]">{k.note.text}</span>
           </div>
         )}
         {k.hint && <p className="mt-2 font-sans text-[11px] text-[#B1D750]">{k.hint}</p>}

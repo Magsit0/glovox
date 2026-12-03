@@ -281,6 +281,12 @@ export interface NegocioResumenRow {
   utilidadFinal: number | null;
   flagVentaNoReconcilia: boolean | null;
   flagGastoNoReconcilia: boolean | null;
+  /** Total documentado con el que se compara el maestro en flagGastoNoReconcilia. */
+  gastoNetoDocumentadoTotal: number | null;
+  /** Ítems cuyo costo real no calza con la suma de sus líneas de gasto. */
+  gastoItemsDescuadrados: number | null;
+  /** De esos, los que no tienen ninguna línea con Error # 53 de la API de Unabase. */
+  gastoItemsDescuadradosSinError53: number | null;
   /** Gasto real aún sin justificar (maestro, neto). */
   gastoPorJustificar: number | null;
   /** "true" / "false" (compras_cerradas del maestro). */
