@@ -17,6 +17,7 @@ import {
   type Country,
   type Role,
 } from "@/db/schema";
+import { ALL_DASHBOARD_KEYS } from "@/lib/dashboards-catalog";
 
 export type AdminUserRow = {
   id: string;
@@ -36,6 +37,9 @@ export type DashboardCatalogRow = {
   sortOrder: number;
 };
 
+// Solo los dashboards del catálogo en ejecución: la tabla puede tener filas
+// que agregó otro deploy de la misma base (ver ensureDashboardsCatalog), y no
+// deben aparecer ni poder asignarse desde esta versión.
 export async function listDashboards(): Promise<DashboardCatalogRow[]> {
   const rows = await db
     .select({
@@ -46,6 +50,7 @@ export async function listDashboards(): Promise<DashboardCatalogRow[]> {
       sortOrder: dashboards.sortOrder,
     })
     .from(dashboards)
+    .where(inArray(dashboards.key, [...ALL_DASHBOARD_KEYS]))
     .orderBy(asc(dashboards.sortOrder));
   return rows;
 }
@@ -243,6 +248,9 @@ export async function grantDashboardToAll(
   actorEmail: string,
   dashboardKey: string,
 ): Promise<{ granted: number }> {
+  if (!ALL_DASHBOARD_KEYS.includes(dashboardKey)) {
+    throw new Error(`Dashboard desconocido: ${dashboardKey}`);
+  }
   const actorId = await findUserIdByEmail(actorEmail);
   const [dashboard] = await db
     .select({ key: dashboards.key })

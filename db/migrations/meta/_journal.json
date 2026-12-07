@@ -288,6 +288,13 @@
       "when": 1795032202541,
       "tag": "0040_opciones_plan",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796668816407,
+      "tag": "0041_fk_dashboards_restrict",
+      "breakpoints": true
     }
   ]
 }

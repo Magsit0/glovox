@@ -31,9 +31,9 @@ export default async function HomePage() {
   const catalogByKey = new Map(DASHBOARDS_CATALOG.map((d) => [d.key, d]));
 
   const sections = rows
-    // Defensa: ignora filas de la DB que ya no existen en el catálogo (huérfanas
-    // tras renombrar un key). `ensureDashboardsCatalog` ya las poda, pero esto
-    // evita renderizarlas si el sync falló en este request.
+    // Ignora filas de la DB que no están en el catálogo en ejecución (keys
+    // renombrados, o dashboards que agregó otro deploy de la misma base).
+    // `ensureDashboardsCatalog` no las borra: este filtro es lo que las oculta.
     .filter((r) => catalogByKey.has(r.key))
     // Las guías no son cards: la rápida va como botón bajo el título (ver
     // `guia`) y la de Finanzas, dentro del hub /finanzas.

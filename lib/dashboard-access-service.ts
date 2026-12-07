@@ -11,6 +11,7 @@
 import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { dashboardAccessLog, dashboards, users } from "@/db/schema";
+import { ALL_DASHBOARD_KEYS } from "@/lib/dashboards-catalog";
 import { ensureDashboardsCatalog } from "@/lib/ensureDashboardsCatalog";
 
 /**
@@ -137,7 +138,8 @@ export async function getDashboardAccessSummary(): Promise<
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
   try {
-    // 1) Catálogo de dashboards (siempre listamos todos, aunque no tengan logs).
+    // 1) Catálogo de dashboards (siempre listamos todos, aunque no tengan logs),
+    // limitado al catálogo en ejecución: la tabla puede tener filas de otro deploy.
     const allDashboards = await db
       .select({
         key: dashboards.key,
@@ -145,6 +147,7 @@ export async function getDashboardAccessSummary(): Promise<
         sortOrder: dashboards.sortOrder,
       })
       .from(dashboards)
+      .where(inArray(dashboards.key, [...ALL_DASHBOARD_KEYS]))
       .orderBy(dashboards.sortOrder);
 
     // 2) Conteos de visitas/únicos en los últimos 30d (solo dashboards con logs).

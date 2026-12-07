@@ -66,6 +66,11 @@ export const dashboards = dataSchema.table("dashboards", {
   description: text("description").notNull().default(""),
 });
 
+// FKs a `dashboards.key` en RESTRICT (no cascade), aquí, en superadmin_pendings y en
+// dashboard_access_log: borrar una fila de `dashboards` NO puede llevarse permisos ni
+// historial. Un deploy viejo (preview o rollback) comparte esta base y su catálogo
+// desactualizado borró en cascada los grants de lacava, compradores y cierre piknic 3
+// (nov-dic 2026). Retirar un dashboard con datos exige borrar sus hijos a propósito.
 export const userDashboardAccess = dataSchema.table(
   "user_dashboard_access",
   {
@@ -74,7 +79,7 @@ export const userDashboardAccess = dataSchema.table(
       .references(() => users.id, { onDelete: "cascade" }),
     dashboardKey: text("dashboard_key")
       .notNull()
-      .references(() => dashboards.key, { onDelete: "cascade" }),
+      .references(() => dashboards.key, { onDelete: "restrict" }),
     grantedAt: timestamp("granted_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -87,7 +92,7 @@ export const superadminPendings = dataSchema.table("superadmin_pendings", {
   id: uuid("id").defaultRandom().primaryKey(),
   dashboardKey: text("dashboard_key")
     .notNull()
-    .references(() => dashboards.key, { onDelete: "cascade" }),
+    .references(() => dashboards.key, { onDelete: "restrict" }),
   title: text("title").notNull(),
   description: text("description"),
   status: pendingStatusEnum("status").notNull().default("pending"),
@@ -140,7 +145,7 @@ export const dashboardAccessLog = dataSchema.table(
       .references(() => users.id, { onDelete: "cascade" }),
     dashboardKey: text("dashboard_key")
       .notNull()
-      .references(() => dashboards.key, { onDelete: "cascade" }),
+      .references(() => dashboards.key, { onDelete: "restrict" }),
     path: text("path").notNull(),
     accessedAt: timestamp("accessed_at", { withTimezone: true })
       .defaultNow()

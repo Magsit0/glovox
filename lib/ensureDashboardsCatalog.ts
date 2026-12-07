@@ -11,7 +11,7 @@
  * vista de admin (para que `listDashboards()` muestre los nuevos como
  * opción de permiso).
  */
-import { notInArray, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { dashboards } from "@/db/schema";
 import { DASHBOARDS_CATALOG } from "@/lib/dashboards-catalog";
@@ -50,13 +50,14 @@ async function runSync(): Promise<void> {
       });
   }
 
-  // Poda: elimina filas cuyo `key` ya no está en el catálogo (ej. tras
-  // renombrar un key, que dejaría la fila vieja huérfana y visible en la home).
-  // El catálogo es la fuente de verdad. Las FK a `dashboards.key`
-  // (userDashboardAccess, superadminPendings, dashboardAccessLog) tienen
-  // onDelete cascade, así que se limpian los grants/pendings/logs huérfanos.
-  const catalogKeys = DASHBOARDS_CATALOG.map((d) => d.key);
-  await db.delete(dashboards).where(notInArray(dashboards.key, catalogKeys));
+  // Sin poda, a propósito: este sync solo agrega y actualiza, nunca borra.
+  // Todos los deploys (producción, previews, rollbacks) comparten esta base, y
+  // uno con catálogo viejo borraba como "huérfanos" los dashboards nuevos; con
+  // las FK en cascade se llevó los grants de lacava, compradores y cierre
+  // piknic 3 (nov-dic 2026). Las filas que no están en el catálogo en ejecución
+  // se ignoran al leer (home y vistas de admin filtran por el catálogo). Retirar
+  // un dashboard para siempre se hace a mano con un script, y las FK en
+  // RESTRICT obligan a decidir qué pasa con sus grants, pendientes e historial.
 }
 
 export async function ensureDashboardsCatalog(): Promise<void> {

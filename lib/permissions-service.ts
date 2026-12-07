@@ -13,7 +13,7 @@
  * existing users keep dashboard access, but no one gets admin powers
  * without being seeded explicitly.
  */
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import {
   dashboards,
@@ -22,6 +22,7 @@ import {
   type Country,
   type Role,
 } from "@/db/schema";
+import { ALL_DASHBOARD_KEYS } from "@/lib/dashboards-catalog";
 import { ensureDashboardsCatalog } from "@/lib/ensureDashboardsCatalog";
 import { withNeonRetry } from "@/lib/neon-retry";
 import {
@@ -148,7 +149,8 @@ async function autoMigrateEnvUserToDb(
     const newUserId = inserted[0].id;
     const catalog = await db
       .select({ key: dashboards.key, pathPrefix: dashboards.pathPrefix })
-      .from(dashboards);
+      .from(dashboards)
+      .where(inArray(dashboards.key, [...ALL_DASHBOARD_KEYS]));
 
     let prefixesToGrant: string[] = [];
     const perms = envIdentity.permissions;
