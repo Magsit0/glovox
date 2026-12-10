@@ -13,6 +13,8 @@ export interface FechaClaveEvento {
   fecha: string | null;
   /** Plazo para la categoría, en días antes del evento; null si no está definido. */
   plazoDias: number | null;
+  /** La tarea marcada está completada; si no, `fecha` es solo la planificada. */
+  completada?: boolean;
 }
 
 /**
@@ -32,7 +34,8 @@ export async function getFechaClaveEvento(
     const sql = neon(url);
     const [tareas, plazos] = await Promise.all([
       sql`
-        select (case fc.ancla when 'fin' then coalesce(t.fecha_fin, t.fecha_inicio) else t.fecha_inicio end)::text as fecha
+        select (case fc.ancla when 'fin' then coalesce(t.fecha_fin, t.fecha_inicio) else t.fecha_inicio end)::text as fecha,
+               t.estado = 'completada' as completada
         from produccion.tareas t
         join produccion.fechas_clave fc on fc.id = t.fecha_clave_id
         where t.evento_id = ${planId} and t.fecha_clave_id = ${fechaClaveId}
@@ -44,7 +47,8 @@ export async function getFechaClaveEvento(
     ]);
     const fecha = (tareas[0]?.fecha as string | null | undefined) ?? null;
     const dias = plazos[0]?.dias as number | undefined;
-    return { fecha, plazoDias: dias == null ? null : -dias };
+    const completada = tareas[0]?.completada === true;
+    return { fecha, plazoDias: dias == null ? null : -dias, completada };
   } catch (err) {
     console.error("[produccion] no se pudo leer la fecha clave", { planId, fechaClaveId }, err);
     return null;
@@ -77,7 +81,7 @@ export async function anotarFechaClave(
   const { nombre, pilar, fase } = FECHAS_CLAVE_ANOTABLES[fechaClaveId];
   const actualizadas = await sql`
     update produccion.tareas
-    set fecha_inicio = ${fecha}::date, fecha_fin = ${fecha}::date,
+    set fecha_inicio = ${fecha}::date, fecha_fin = ${fecha}::date, estado = 'completada',
         actualizado_por = ${email}, updated_at = now()
     where evento_id = ${planId} and fecha_clave_id = ${fechaClaveId}
     returning id`;

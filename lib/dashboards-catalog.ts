@@ -348,6 +348,32 @@ export const DASHBOARDS_CATALOG: readonly DashboardCatalogEntry[] = [
     accentText: "text-white",
   },
   {
+    key: "cierres.piknic-5-26-27",
+    pathPrefix: "/cierres/piknic-5-26-27",
+    label: "Cierre Piknic 5 · 26-27",
+    appliesCountryScope: false,
+    sortOrder: 114,
+    title: "CIERRE PIKNIC 5 · 26-27",
+    description:
+      "Presentación de la reunión de cierre del Piknic 5 (6 dic 2026): puntos de control, comparación con el Piknic 1, 3 y 4, venta, ingreso por hora, mapa de ventas, VIP y general, punto de equilibrio, OC y pagos, y próximos eventos.",
+    icon: "presentation",
+    accentClass: "bg-[#2E7D6B]",
+    accentText: "text-white",
+  },
+  {
+    key: "cierres.grid-kiki-2",
+    pathPrefix: "/cierres/grid-kiki-2",
+    label: "Cierre Grid Kiki 2",
+    appliesCountryScope: false,
+    sortOrder: 115,
+    title: "CIERRE GRID KIKI 2",
+    description:
+      "Presentación de la reunión de cierre del Grid Kiki 2 (5 dic 2026): puntos de control, comparación con el Kiki 1 y el Klang 2, venta, ingreso por hora, mapa de ventas, On Stage y general, punto de equilibrio, OC y pagos, y próximos eventos.",
+    icon: "presentation",
+    accentClass: "bg-[#5B3A8C]",
+    accentText: "text-white",
+  },
+  {
     key: "cierres.mapas",
     pathPrefix: "/cierres/mapas",
     label: "Mapas de ventas",
@@ -355,7 +381,7 @@ export const DASHBOARDS_CATALOG: readonly DashboardCatalogEntry[] = [
     sortOrder: 112,
     title: "MAPAS DE VENTAS",
     description:
-      "Mapas de venta por punto (Onfire) y asistentes por zona sobre el layout de cada evento: Piknic 1, 3 y 4 26-27, FDS 25 y FDS 26.",
+      "Mapas de venta por punto (Onfire) y asistentes por zona sobre el layout de cada evento: Piknic 1, 3, 4 y 5 26-27, Grid Kiki 2, FDS 25 y FDS 26.",
     icon: "map",
     accentClass: "bg-[#F06292]",
     accentText: "text-black",

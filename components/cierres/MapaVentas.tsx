@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, ExternalLink, Presentation } from "lucide-react";
 import { NAV_BACK } from "@/lib/dashboard-groups";
 import type { EventoCierre } from "@/lib/cierres/eventos";
+import SaltoEventos from "@/components/cierres/SaltoEventos";
 
 /**
  * Visor de un mapa de ventas: barra de la app (volver, evento, ir a la
@@ -35,6 +36,7 @@ export default function MapaVentas({
           <p className="min-w-0 truncate font-display text-base font-bold tracking-tight text-[var(--ink)]">
             Mapa de ventas · {evento.nombre}
           </p>
+          <SaltoEventos tipo="mapa" />
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {cierreHref && (

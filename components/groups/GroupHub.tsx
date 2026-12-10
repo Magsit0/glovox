@@ -49,7 +49,7 @@ const THEME = {
       "mt-5 inline-flex w-fit items-center gap-2 border-2 border-black bg-[#FFFF00] px-4 py-2 font-mono-data text-xs font-bold uppercase text-black transition-colors group-hover:bg-black group-hover:text-[#FFFF00]",
   },
   glovox: {
-    main: "min-h-screen bg-[#FAFAFA] px-6 py-10 sm:px-8",
+    main: "min-h-screen overflow-x-clip bg-[#FAFAFA] px-6 py-10 sm:px-8",
     backLink:
       "inline-flex items-center gap-2 rounded-lg border border-[#333333] bg-white px-4 py-2 font-sans text-sm font-medium text-[#333333] transition-colors hover:bg-[#FAFAFA]",
     heroTile:

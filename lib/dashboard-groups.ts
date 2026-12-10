@@ -299,11 +299,31 @@ export const CIERRES_GROUP: DashboardGroup = {
       accentText: "text-white",
     },
     {
+      key: "cierres.piknic-5-26-27",
+      label: "Piknic 5 · 26-27",
+      path: "/cierres/piknic-5-26-27",
+      description:
+        "Reunión de cierre del Piknic 5 (6 dic 2026): puntos de control, comparación con el Piknic 1, 3 y 4, venta, ingreso por hora, mapa de ventas, VIP y general, punto de equilibrio, OC, pagos y próximos eventos.",
+      icon: "presentation",
+      accentClass: "bg-[#2E7D6B]",
+      accentText: "text-white",
+    },
+    {
+      key: "cierres.grid-kiki-2",
+      label: "Grid Kiki 2",
+      path: "/cierres/grid-kiki-2",
+      description:
+        "Reunión de cierre del Grid Kiki 2 (5 dic 2026): puntos de control, comparación con el Kiki 1 y el Klang 2, venta, ingreso por hora, mapa de ventas, On Stage y general, punto de equilibrio, OC, pagos y próximos eventos.",
+      icon: "presentation",
+      accentClass: "bg-[#5B3A8C]",
+      accentText: "text-white",
+    },
+    {
       key: "cierres.mapas",
       label: "Mapas de ventas",
       path: "/cierres/mapas",
       description:
-        "Venta de Onfire por punto y asistentes por zona sobre el layout de cada evento (Piknic 1, 3 y 4 26-27, FDS 25 y FDS 26). Interactivos.",
+        "Venta de Onfire por punto y asistentes por zona sobre el layout de cada evento (Piknic 1, 3, 4 y 5 26-27, Grid Kiki 2, FDS 25 y FDS 26). Interactivos.",
       icon: "map",
       accentClass: "bg-[#F06292]",
       accentText: "text-black",

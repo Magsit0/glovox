@@ -36,6 +36,28 @@ export interface EventoCierre {
 
 export const EVENTOS_CIERRE: readonly EventoCierre[] = [
   {
+    slug: "piknic-5-26-27",
+    nombre: "Piknic 5 · 26-27",
+    eventoId: "GLO217",
+    fecha: "2026-12-06",
+    fechaTexto: "dom 6 dic 2026",
+    lugar: "Parque Ciudad Empresarial",
+    cierre: "/cierres/piknic-5-26-27",
+    mapa: true,
+    planGantt: "1246",
+  },
+  {
+    slug: "grid-kiki-2",
+    nombre: "Grid Kiki 2",
+    eventoId: "GLO203",
+    fecha: "2026-12-05",
+    fechaTexto: "sáb 5 dic 2026",
+    lugar: "Espacio Riesco",
+    cierre: "/cierres/grid-kiki-2",
+    mapa: true,
+    planGantt: "1245",
+  },
+  {
     slug: "fds-26",
     nombre: "Feria del Sánguche 2026",
     eventoId: "GLO213",

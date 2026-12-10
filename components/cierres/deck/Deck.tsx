@@ -12,6 +12,7 @@ import {
   Minimize2,
 } from "lucide-react";
 import { NAV_BACK } from "@/lib/dashboard-groups";
+import SaltoEventos from "@/components/cierres/SaltoEventos";
 import "./deck.css";
 
 interface Props {
@@ -170,9 +171,10 @@ export default function Deck({
             {backLabel}
           </Link>
           <span className="h-5 w-px shrink-0 bg-[var(--divider)]" aria-hidden="true" />
-          <p className="truncate font-display text-base font-bold tracking-tight text-[var(--ink)]">
+          <p className="min-w-0 truncate font-display text-base font-bold tracking-tight text-[var(--ink)]">
             {title}
           </p>
+          <SaltoEventos tipo="cierre" />
         </div>
 
         <div className="flex shrink-0 items-center gap-1">

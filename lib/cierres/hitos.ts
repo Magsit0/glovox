@@ -13,9 +13,12 @@ export function fechaCorta(iso: string, anioEvento?: number): string {
 
 /** Días corridos entre `iso` y el día del evento (positivo = antes). */
 export function diasAntes(iso: string, eventoIso: string): number {
-  const a = Date.UTC(...(iso.split("-").map(Number) as [number, number, number]));
-  const b = Date.UTC(...(eventoIso.split("-").map(Number) as [number, number, number]));
-  return Math.round((b - a) / 86_400_000);
+  // Date.UTC cuenta los meses desde 0: «2026-09-07» es (2026, 8, 7).
+  const utc = (s: string) => {
+    const [y, m, d] = s.split("-").map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  return Math.round((utc(eventoIso) - utc(iso)) / 86_400_000);
 }
 
 /** Fecha ISO "yyyy-mm-dd" válida (sin hora). */
