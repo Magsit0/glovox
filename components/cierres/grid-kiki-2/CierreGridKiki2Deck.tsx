@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import Image from "next/image";
 import { ExternalLink } from "lucide-react";
 import Deck from "@/components/cierres/deck/Deck";
+import { Alternar, ControlAlternar, SoloEn } from "@/components/cierres/deck/Alternar";
 import { FechaClaveInput } from "@/components/cierres/deck/FechaClaveInput";
 import {
   CellSub,
@@ -45,6 +46,7 @@ import {
   SIN_CODIGO,
   TRAMOS_VENTA,
   ZONAS,
+  ZONAS_CON_UPGRADES,
   ZONAS_TOTAL,
   UPGRADES_VIP,
   type EstadoProximo,
@@ -564,6 +566,7 @@ export default function CierreGridKiki2Deck({
         label="Operaciones · On Stage y general"
         detail="consumo por zona · al 9-dic"
       >
+        <Alternar inicial="entrada">
         <SlideTitle>
           Cada persona consumió 23% menos que en el Kiki 1, y en On Stage se
           consumió menos que en general
@@ -577,54 +580,49 @@ export default function CierreGridKiki2Deck({
           />
         </div>
         <div className="flex min-w-0 flex-col gap-3">
-          <SubTitle>Personas y consumo por zona</SubTitle>
-          <Table className="text-xs">
-            <thead>
-              <tr>
-                <Th>Zona</Th>
-                <Th right>Personas</Th>
-                <Th right>%</Th>
-                <Th right>Consumo</Th>
-                <Th right>Por persona</Th>
-                <Th right>Kiki 1</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {ZONAS.map((z) => (
-                <tr key={z.zona}>
-                  <Td>{z.zona}</Td>
-                  <Td right>{z.personas}</Td>
-                  <Td right>{z.pct}</Td>
-                  <Td right>{z.consumo}</Td>
-                  <Td right className={z.parcial ? "text-[var(--ink-muted)]" : "font-semibold"}>
-                    {z.porPersona}
-                    {z.parcial && " · parcial"}
-                  </Td>
-                  <Td right className="text-[var(--ink-muted)]">{z.porPersonaK1}</Td>
-                </tr>
-              ))}
-              <tr className="font-semibold">
-                <Td>Total</Td>
-                <Td right>{ZONAS_TOTAL.personas}</Td>
-                <Td right>100%</Td>
-                <Td right>{ZONAS_TOTAL.consumo}</Td>
-                <Td right>{ZONAS_TOTAL.porPersona}</Td>
-                <Td right className="font-normal text-[var(--ink-muted)]">{ZONAS_TOTAL.porPersonaK1}</Td>
-              </tr>
-            </tbody>
-          </Table>
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+            <SubTitle>Personas y consumo por zona</SubTitle>
+            <div data-no-print="true" className="print:hidden">
+              <ControlAlternar
+                etiqueta={`${UPGRADES_VIP.club} upgrades a On Stage`}
+                opciones={[
+                  { vista: "entrada", label: "En General (por su entrada)" },
+                  { vista: "upgrades", label: "En On Stage" },
+                ]}
+              />
+            </div>
+          </div>
+          <SoloEn vista="entrada">
+            <TablaZonas filas={ZONAS} />
+          </SoloEn>
+          <SoloEn vista="upgrades">
+            <TablaZonas filas={ZONAS_CON_UPGRADES} />
+          </SoloEn>
           <Note>
             <b>Evento más corto:</b> el Kiki 2 duró 5 horas desde las 21:00; el Kiki
             1 abrió a las 16:30. <b>On Stage consumió menos que general</b> en su
             barra (Barra VIP JW); en el Kiki 1, Grid Experience consumió 29% más.
             Una persona de On Stage también puede comprar en las barras generales.
           </Note>
-          <Note>
-            <b>Además, {UPGRADES_VIP.club} personas pasaron de General a On Stage</b>{" "}
-            con un canje del Club Glovox (admin.glovox.io; canjes, no validados en
-            puerta): Upgrade VIP (x2) PRIME 148, para mí 2, Meet &amp; Greet 2 y para un
-            amig@ 2. La tabla las cuenta en General, por su entrada.
-          </Note>
+          <SoloEn vista="entrada">
+            <Note>
+              <b>Además, {UPGRADES_VIP.club} personas pasaron de General a On Stage</b>{" "}
+              con un canje del Club Glovox (admin.glovox.io; canjes, no validados en
+              puerta): Upgrade VIP (x2) PRIME 148, para mí 2, Meet &amp; Greet 2 y para un
+              amig@ 2. La tabla las cuenta en General, por su entrada.
+            </Note>
+          </SoloEn>
+          <SoloEn vista="upgrades">
+            <Note>
+              <b>{UPGRADES_VIP.club} personas pasan de General a On Stage</b> con un
+              canje del Club Glovox (admin.glovox.io; canjes, no validados en puerta):
+              Upgrade VIP (x2) PRIME 148, para mí 2, Meet &amp; Greet 2 y para un amig@
+              2. El consumo de cada zona no cambia: General sube a{" "}
+              {ZONAS_CON_UPGRADES[0].porPersona} por persona y On Stage baja a{" "}
+              {ZONAS_CON_UPGRADES[1].porPersona}, 25% menos que general. El Kiki 1
+              sigue por entrada: sus upgrades del Club no están calculados.
+            </Note>
+          </SoloEn>
           <Note>
             <b>Mesa VIP es parcial:</b> lo incluido en la mesa no pasó por Onfire
             (en el Kiki 1 sí: «Mesa VIP incluido», $3,3 M). En el onepager hay un
@@ -633,13 +631,16 @@ export default function CierreGridKiki2Deck({
         </div>
         <Source>
           Personas = ingresados por tipo según PuntoTicket (00:49) + escaneos
-          posteriores, por su entrada. General = General, General Entel
+          posteriores, por su entrada; el switch deja los {UPGRADES_VIP.club}{" "}
+          upgrades del Club en General o los pasa a On Stage (1 persona por canje).
+          General = General, General Entel
           y cortesías generales; On Stage = On Stage y sus cortesías; en el Kiki 1,
           Grid Experience. Consumo por zona = todo Onfire en las barras de esa zona.
           Consumo total $100,3 M = todo Onfire ($101.455.580) menos «Puerta»
           ($1.138.500): 22 entradas que Onfire vendió en la puerta, que van como
           venta de entradas y no como consumo.
         </Source>
+        </Alternar>
       </Slide>
 
       {/* 8 · Qué dijo el público */}
@@ -1004,5 +1005,46 @@ export default function CierreGridKiki2Deck({
         </Source>
       </Slide>
     </Deck>
+  );
+}
+
+/** Tabla de la lámina 7: personas y consumo por zona, con el Kiki 1. */
+function TablaZonas({ filas }: { filas: typeof ZONAS }) {
+  return (
+    <Table className="text-xs">
+      <thead>
+        <tr>
+          <Th>Zona</Th>
+          <Th right>Personas</Th>
+          <Th right>%</Th>
+          <Th right>Consumo</Th>
+          <Th right>Por persona</Th>
+          <Th right>Kiki 1</Th>
+        </tr>
+      </thead>
+      <tbody>
+        {filas.map((z) => (
+          <tr key={z.zona}>
+            <Td>{z.zona}</Td>
+            <Td right>{z.personas}</Td>
+            <Td right>{z.pct}</Td>
+            <Td right>{z.consumo}</Td>
+            <Td right className={z.parcial ? "text-[var(--ink-muted)]" : "font-semibold"}>
+              {z.porPersona}
+              {z.parcial && " · parcial"}
+            </Td>
+            <Td right className="text-[var(--ink-muted)]">{z.porPersonaK1}</Td>
+          </tr>
+        ))}
+        <tr className="font-semibold">
+          <Td>Total</Td>
+          <Td right>{ZONAS_TOTAL.personas}</Td>
+          <Td right>100%</Td>
+          <Td right>{ZONAS_TOTAL.consumo}</Td>
+          <Td right>{ZONAS_TOTAL.porPersona}</Td>
+          <Td right className="font-normal text-[var(--ink-muted)]">{ZONAS_TOTAL.porPersonaK1}</Td>
+        </tr>
+      </tbody>
+    </Table>
   );
 }

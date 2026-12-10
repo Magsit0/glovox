@@ -302,12 +302,23 @@ export const ZONAS: {
   parcial?: boolean;
   porPersonaK1: string;
 }[] = [
-  { zona: "General", personas: "7.690", pct: "90%", consumo: "$91,5 M", porPersona: "$11.899", porPersonaK1: "$14.494" },
+  { zona: "General", personas: "7.690", pct: "90%", consumo: "$91,5 M", porPersona: "$11.898", porPersonaK1: "$14.494" },
   { zona: "On Stage", personas: "772", pct: "9%", consumo: "$8,4 M", porPersona: "$10.922", porPersonaK1: "$18.665" },
   { zona: "Mesa VIP", personas: "84", pct: "1%", consumo: "$0,4 M", porPersona: "$4.595", parcial: true, porPersonaK1: "$30.196" },
 ];
 /** Upgrades a VIP del Club Glovox (admin.glovox.io): se muestran aparte, sin moverlos de zona. */
 export const UPGRADES_VIP = { club: 154, puntoticket: 0 } as const;
+/** Misma tabla moviendo los upgrades a On Stage (switch de la lámina 7, como en
+ *  el Piknic 5; pedido de Maximiliano el 10-dic): las 154 personas salen de
+ *  General y entran a On Stage; el consumo de cada zona no cambia. Onfire GLO203
+ *  sin «Puerta»: General $91.499.100, On Stage $8.431.980 (Barra VIP JW,
+ *  presencial y app), mesa $386.000; total $100.317.080. Kiki 1 queda por
+ *  entrada: sus upgrades del Club no se calcularon. */
+export const ZONAS_CON_UPGRADES: typeof ZONAS = [
+  { ...ZONAS[0], personas: "7.536", pct: "88%", porPersona: "$12.142" },
+  { ...ZONAS[1], personas: "926", pct: "11%", porPersona: "$9.106" },
+  ZONAS[2],
+];
 export const ZONAS_TOTAL = { personas: "8.546", consumo: "$100,3 M", porPersona: "$11.739", porPersonaK1: "$15.327" };
 
 /** Mesas VIP: entradas emitidas y escaneadas. */
