@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { ArrowUpRight, Check, Link2, Pencil, Search } from "lucide-react";
+import { useCallback, useMemo, useState, useTransition } from "react";
+import { ArrowUpRight, ChartNoAxesColumn, Check, Link2, Pencil, Search } from "lucide-react";
 import type { NegocioRow } from "@/lib/unabase/types";
 import { toggleVariableEnviadoAction } from "../actions";
+import OcPresupuestoPanel from "./OcPresupuestoPanel";
 
 export type VariableMarca = {
   enviado: boolean;
@@ -86,6 +87,19 @@ export default function AdminNegociosTable({
   const [copiadoId, setCopiadoId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
+  // Negocio cuyo panel «OC contra presupuesto» está abierto.
+  const [ocNegocio, setOcNegocio] = useState<NegocioRow | null>(null);
+  const cerrarOc = useCallback(() => setOcNegocio(null), []);
+  // Eventos navegables desde el panel (flechas y buscador): negocios con fecha
+  // de evento, sin cotizaciones anuladas, de más antiguo a más reciente. Sale de
+  // todas las filas, no de las filtradas, para no depender del buscador de la tabla.
+  const eventos = useMemo(
+    () =>
+      rows
+        .filter((r) => r.fecha_evento && (r.estadonv ?? "").toLowerCase() !== "nulo")
+        .sort((a, b) => a.fecha_evento.localeCompare(b.fecha_evento) || a.id.localeCompare(b.id)),
+    [rows],
+  );
 
   // Detalle del cierre: misma URL que abre goToInforme() en CierreTable.
   const cierreHref = (id: string) => `/cierre-negocio?id=${id}`;
@@ -368,6 +382,15 @@ export default function AdminNegociosTable({
                         <span className="inline-flex items-center gap-1">
                           <button
                             type="button"
+                            onClick={() => setOcNegocio(row)}
+                            title="OC contra presupuesto"
+                            aria-label={`OC contra presupuesto de ${row.referencia || row.id}`}
+                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[#666666] transition-colors hover:bg-[#F5F5F5] hover:text-[#333333]"
+                          >
+                            <ChartNoAxesColumn className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => copiarLink(row.id)}
                             title="Copiar link al cierre"
                             className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#666666] transition-colors hover:bg-[#F5F5F5] hover:text-[#333333]"
@@ -397,6 +420,8 @@ export default function AdminNegociosTable({
           </table>
         </div>
       </div>
+
+      <OcPresupuestoPanel negocio={ocNegocio} eventos={eventos} onNavigate={setOcNegocio} onClose={cerrarOc} />
     </div>
   );
 }

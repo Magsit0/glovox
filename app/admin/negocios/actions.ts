@@ -6,6 +6,7 @@ import { esSuperadminVigente } from "@/lib/access";
 import { db } from "@/db";
 import { auditLog, negocioVariableEnvio } from "@/db/schema";
 import { withNeonRetry } from "@/lib/neon-retry";
+import { getOcPresupuesto, type OcPresupuesto } from "@/lib/queries/ocPresupuesto";
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
@@ -21,7 +22,7 @@ interface ActorCtx {
  * son POSTs invocables aunque el proxy proteja la navegación). Lanza Error
  * en vez de redirect() para devolver un ActionResult limpio.
  */
-async function requireNegociosAccess(): Promise<ActorCtx> {
+async function requireNegociosAccess(accion = "marcar negocios"): Promise<ActorCtx> {
   const session = await auth();
   const email = session?.user?.email ?? "";
   if (!email) throw new Error("No autorizado");
@@ -30,7 +31,7 @@ async function requireNegociosAccess(): Promise<ActorCtx> {
     (session?.user?.role ?? "user") !== "superadmin" ||
     !(await esSuperadminVigente(email))
   ) {
-    throw new Error("Solo un superadmin puede marcar negocios");
+    throw new Error(`Solo un superadmin puede ${accion}`);
   }
   return { email, userId: session?.user?.userId ?? null };
 }
@@ -94,5 +95,27 @@ export async function toggleVariableEnviadoAction(
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Error al guardar" };
+  }
+}
+
+/**
+ * OC contra presupuesto del negocio, por categoría oficial (la lámina
+ * «Compras» de los cierres, en vivo). Solo lectura; mismo gate superadmin.
+ */
+export async function getOcPresupuestoAction(
+  negocioId: string,
+): Promise<ActionResult<OcPresupuesto>> {
+  try {
+    await requireNegociosAccess("ver las OC del negocio");
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "No autorizado" };
+  }
+  if (typeof negocioId !== "string" || !NEGOCIO_ID_RE.test(negocioId)) {
+    return { ok: false, error: "ID de negocio inválido" };
+  }
+  try {
+    return { ok: true, data: await getOcPresupuesto(negocioId) };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Error al consultar BigQuery" };
   }
 }
