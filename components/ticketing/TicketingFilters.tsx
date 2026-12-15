@@ -23,6 +23,11 @@ interface Props {
   eventoId: string;
   country: Country;
   countryLocked: boolean;
+  /**
+   * Id del evento pedido en la URL cuando el servidor comprobó que es de otro
+   * país (categoriaEvento.Pais); null si no hay choque.
+   */
+  eventoFueraDelPais?: string | null;
   from: string;
   to: string;
   incluirDevueltos: boolean;
@@ -42,13 +47,6 @@ const LABEL: Record<string, string> = {
   event: "Evento",
   from: "Desde",
   country: "País",
-};
-
-// Prefijo de EventoID por país: el mismo literal que filtra baseCte en
-// lib/queries/ticketing.ts (`a.EventoID LIKE 'GLO%'`).
-const PREFIJO_PAIS: Record<Exclude<Country, "all">, string> = {
-  chile: "GLO",
-  peru: "GLP",
 };
 
 const CLASES: readonly ClaseVenta[] = ["VENTA", "CORTESIA", "OTRO"];
@@ -96,6 +94,7 @@ export default function TicketingFilters({
   eventoId,
   country,
   countryLocked,
+  eventoFueraDelPais = null,
   from,
   to,
   incluirDevueltos,
@@ -141,11 +140,10 @@ export default function TicketingFilters({
   const disp = useMemo(() => disponibles(events, FACETAS, sel), [events, sel]);
 
   // El catálogo viene acotado al país, así que un evento de otro país no está
-  // en `events`. Ese choque es seguro (baseCte filtra por prefijo).
+  // en `events`. El país del evento lo resuelve el servidor (categoriaEvento.Pais;
+  // los IDs de Fever son numéricos) y solo vale si sigue siendo el de la URL.
   const fueraDelPais =
-    eventoExplicito !== null &&
-    country !== "all" &&
-    !eventoExplicito.startsWith(PREFIJO_PAIS[country]);
+    eventoExplicito !== null && country !== "all" && eventoExplicito === eventoFueraDelPais;
 
   // Desde filtra por FechaEvento (baseCte) y el catálogo trae su máximo, así
   // que un evento cuya fecha es anterior a Desde no puede tener tickets. Vale

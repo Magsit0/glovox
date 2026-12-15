@@ -64,11 +64,12 @@ export default function EventSalesChart({ data }: { data: EventSalesRow[] }) {
   const [sortOrder, setSortOrder] = useState<SortOrder>("date");
   const [chartLimit, setChartLimit] = useState(20);
 
+  // País del evento = categoriaEvento.Pais (los IDs de Fever son numéricos).
   const byCountry =
     country === "chile"
-      ? data.filter((r) => r.evento_id.startsWith("GLO"))
+      ? data.filter((r) => r.pais === "CL")
       : country === "peru"
-      ? data.filter((r) => r.evento_id.startsWith("GLP"))
+      ? data.filter((r) => r.pais === "PE")
       : data;
 
   const byTime =

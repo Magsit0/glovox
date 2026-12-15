@@ -1,6 +1,7 @@
 import { query } from "@/lib/bigquery";
 import type { Country } from "@/lib/queries/comunidad";
 import { ETAPA_LABEL, type Etapa } from "@/lib/ticketing-pricing/formulas";
+import { andPaisEvento, normalizarPais, paisEventoCond } from "@/lib/queries/pais-evento";
 
 const P        = process.env.BIGQUERY_PROJECT_ID;
 const TICKETS  = `\`${P}.glovox.tickets\``;
@@ -109,10 +110,9 @@ function baseCte(filters: TicketingFilters): {
     conds.push("b.CategoriaEvento IN UNNEST(@categoriaEventos)");
     params.categoriaEventos = categorias;
   }
-  // El país se deriva del prefijo de EventoID (GLO=Chile, GLP=Perú). Es un
-  // literal fijo, no entrada de usuario → seguro de interpolar.
-  if (filters.country === "chile") conds.push("a.EventoID LIKE 'GLO%'");
-  if (filters.country === "peru") conds.push("a.EventoID LIKE 'GLP%'");
+  // País del evento = categoriaEvento.Pais (lib/queries/pais-evento.ts).
+  const pais = paisEventoCond(filters.country, "a.EventoID");
+  if (pais) conds.push(pais);
 
   if (filters.from) {
     conds.push("DATE(a.FechaEvento) >= DATE(@from)");
@@ -206,10 +206,6 @@ export type TicketingEvolucionRow = {
 export async function getTicketingEventOptions(
   country: Country = "all",
 ): Promise<TicketingEventOption[]> {
-  let countryCond = "";
-  if (country === "chile") countryCond = "AND t.EventoID LIKE 'GLO%'";
-  if (country === "peru") countryCond = "AND t.EventoID LIKE 'GLP%'";
-
   const rows = await query<Record<string, unknown>>(`
     SELECT
       c.EventoID                                       AS evento_id,
@@ -220,8 +216,8 @@ export async function getTicketingEventOptions(
       ANY_VALUE(c.Temporada)                           AS temporada,
       FORMAT_TIMESTAMP('%Y-%m-%d', MAX(t.FechaEvento)) AS fecha_evento
     FROM ${CATEGORY} c
-    LEFT JOIN ${TICKETS} t ON c.EventoID = t.EventoID ${countryCond}
-    WHERE c.isCanceled IS NOT TRUE
+    LEFT JOIN ${TICKETS} t ON c.EventoID = t.EventoID
+    WHERE c.isCanceled IS NOT TRUE${andPaisEvento(country, "c.EventoID")}
     GROUP BY c.EventoID
     HAVING fecha_evento IS NOT NULL
     ORDER BY fecha_evento DESC
@@ -235,6 +231,16 @@ export async function getTicketingEventOptions(
     temporada:        s(r.temporada),
     fechaEvento:      s(r.fecha_evento),
   }));
+}
+
+/** categoriaEvento.Pais de un evento (CL, PE, …); "" si no está en el catálogo. */
+export async function getEventoPais(eventoId: string): Promise<string> {
+  if (!eventoId) return "";
+  const rows = await query<Record<string, unknown>>(
+    `SELECT MAX(NULLIF(UPPER(TRIM(Pais)), '')) AS pais FROM ${CATEGORY} WHERE EventoID = @id`,
+    { id: eventoId },
+  );
+  return normalizarPais(rows[0]?.pais);
 }
 
 // ---------- Aggregations ----------
@@ -435,17 +441,17 @@ function diasEntre(desde: string, hasta: string): number | null {
 
 /**
  * Vista general de todos los eventos: una fila por EventoID con su fecha de
- * inicio de venta (MIN(FechaOrdenLocal) en glovox.tickets). Filtra por país según el
- * prefijo del EventoID (GLO=Chile, GLP=Perú), igual que el resto del ticketing,
- * y opcionalmente por categoría de evento y/o un único evento.
+ * inicio de venta (MIN(FechaOrdenLocal) en glovox.tickets). Filtra por el país
+ * del evento (categoriaEvento.Pais), igual que el resto del ticketing, y
+ * opcionalmente por categoría de evento y/o un único evento.
  */
 export async function getGlobalEventos(
   filters: GlobalMatrizFilters,
 ): Promise<GlobalEventoRow[]> {
   const conds: string[] = ["t.EventoID IS NOT NULL", "t.FechaOrdenLocal IS NOT NULL"];
   const params: Record<string, unknown> = {};
-  if (filters.country === "chile") conds.push("t.EventoID LIKE 'GLO%'");
-  if (filters.country === "peru") conds.push("t.EventoID LIKE 'GLP%'");
+  const pais = paisEventoCond(filters.country, "t.EventoID");
+  if (pais) conds.push(pais);
   if (filters.categoriaEventos?.length) {
     conds.push("c.CategoriaEvento IN UNNEST(@categoriaEventos)");
     params.categoriaEventos = filters.categoriaEventos;
@@ -537,8 +543,8 @@ export async function getGlobalPrecioMatriz(
 ): Promise<GlobalPrecioMatriz> {
   const conds: string[] = ["d.etapa_norm IS NOT NULL"];
   const params: Record<string, unknown> = {};
-  if (filters.country === "chile") conds.push("d.evento_id LIKE 'GLO%'");
-  if (filters.country === "peru") conds.push("d.evento_id LIKE 'GLP%'");
+  const pais = paisEventoCond(filters.country, "d.evento_id");
+  if (pais) conds.push(pais);
   if (filters.categoriaEventos?.length) {
     conds.push("d.categoria_evento IN UNNEST(@categoriaEventos)");
     params.categoriaEventos = filters.categoriaEventos;
@@ -555,8 +561,8 @@ export async function getGlobalPrecioMatriz(
   // Mismas condiciones, pero contra la tabla cruda (alias t/c) para el desglose
   // de CategoriaTicket por etapa: la vista DEMAND ya no conserva CategoriaTicket.
   const catConds: string[] = ["m.etapa_norm IS NOT NULL"];
-  if (filters.country === "chile") catConds.push("t.EventoID LIKE 'GLO%'");
-  if (filters.country === "peru") catConds.push("t.EventoID LIKE 'GLP%'");
+  const catPais = paisEventoCond(filters.country, "t.EventoID");
+  if (catPais) catConds.push(catPais);
   if (filters.categoriaEventos?.length) catConds.push("c.CategoriaEvento IN UNNEST(@categoriaEventos)");
   if (filters.eventoIds?.length) catConds.push("t.EventoID IN UNNEST(@eventoIds)");
 
@@ -726,8 +732,8 @@ export async function getDemandaEvolucion(
 ): Promise<DemandaRow[]> {
   const conds: string[] = ["t.EsDevuelto IS NOT TRUE", "t.FechaOrdenLocal IS NOT NULL"];
   const params: Record<string, unknown> = {};
-  if (filters.country === "chile") conds.push("t.EventoID LIKE 'GLO%'");
-  if (filters.country === "peru") conds.push("t.EventoID LIKE 'GLP%'");
+  const pais = paisEventoCond(filters.country, "t.EventoID");
+  if (pais) conds.push(pais);
   if (filters.categoriaEventos?.length) {
     conds.push("c.CategoriaEvento IN UNNEST(@categoriaEventos)");
     params.categoriaEventos = filters.categoriaEventos;
@@ -915,23 +921,19 @@ export type EventoOption = {
    *  Bocas Moradas dura 2, FDS 3, Yein Fonda 4. Lo usa /inversion-medios para
    *  marcar TODOS los días del evento en el calendario, no solo el primero. */
   dias: number;
+  /** CL / PE según categoriaEvento.Pais; "" si es otro país o no tiene. */
   country: "CL" | "PE" | "";
-  /** categoriaEvento.Pais tal cual (CL, PE). A diferencia de `country` —que se
-   *  deduce del prefijo GLO/GLP— clasifica bien los eventos Fever de ID
-   *  numérico (751455 = Sundeck Apache PE). Lo usa el filtro de país de
+  /** categoriaEvento.Pais tal cual (CL, PE, BR). Lo usa el filtro de país de
    *  /inversion-medios. */
   pais: string;
 };
 
 /**
  * Eventos del catálogo glovox.categoriaEvento (para elegir al crear un plan).
- * Filtra cancelados y por país (prefijo del EventoID). Dedup defensivo.
+ * Filtra cancelados y por país del evento (categoriaEvento.Pais). Dedup defensivo.
  */
 export async function getCategoriaEventos(country: Country): Promise<EventoOption[]> {
-  const cond =
-    country === "chile" ? "AND EventoID LIKE 'GLO%'"
-    : country === "peru" ? "AND EventoID LIKE 'GLP%'"
-    : "";
+  const cond = andPaisEvento(country, "EventoID");
   const rows = await query<Record<string, unknown>>(`
     SELECT
       EventoID                              AS evento_id,
@@ -946,17 +948,21 @@ export async function getCategoriaEventos(country: Country): Promise<EventoOptio
     ORDER BY fecha DESC
   `);
   return rows.map((r) => {
-    const eventoId = s(r.evento_id);
+    const pais = normalizarPais(r.pais);
     return {
-      eventoId,
+      eventoId: s(r.evento_id),
       nombre: s(r.nombre),
       venue: s(r.venue),
       fecha: s(r.fecha),
       dias: r.dias == null ? 1 : n(r.dias),
-      country: eventoId.startsWith("GLP") ? "PE" : eventoId.startsWith("GLO") ? "CL" : "",
-      pais: s(r.pais).toUpperCase(),
+      country: countryDePais(pais),
+      pais,
     };
   });
+}
+
+function countryDePais(pais: string): "CL" | "PE" | "" {
+  return pais === "PE" ? "PE" : pais === "CL" ? "CL" : "";
 }
 
 // ---------- Info general del evento (desde categoriaEvento) ----------
@@ -976,7 +982,7 @@ export type EventInfo = {
 
 /**
  * Info general de un evento, fuente de verdad = glovox.categoriaEvento
- * (nombre, venue) + glovox.tickets (fechas). País por prefijo del EventoID.
+ * (nombre, venue, país) + glovox.tickets (fechas).
  * Devuelve null si el evento no está en categoriaEvento.
  */
 export async function getEventInfo(eventoId: string): Promise<EventInfo | null> {
@@ -984,7 +990,7 @@ export async function getEventInfo(eventoId: string): Promise<EventInfo | null> 
   const rows = await query<Record<string, unknown>>(
     `
     WITH cat AS (
-      SELECT EventoID, NombreGlovox, venue, Fecha, dias FROM ${CATEGORY}
+      SELECT EventoID, NombreGlovox, venue, Fecha, dias, Pais FROM ${CATEGORY}
       WHERE EventoID = @id
       QUALIFY ROW_NUMBER() OVER (PARTITION BY EventoID ORDER BY NombreGlovox) = 1
     )
@@ -993,6 +999,7 @@ export async function getEventInfo(eventoId: string): Promise<EventInfo | null> 
       c.NombreGlovox                                   AS nombre,
       c.venue                                          AS venue,
       c.dias                                           AS dias,
+      c.Pais                                           AS pais,
       -- capacidad del venue: cruce de categoriaEvento.venue con glovox.venues
       (SELECT MAX(capacidad) FROM ${VENUES} v WHERE v.venue = c.venue) AS capacidad,
       FORMAT_DATE('%Y-%m-%d', DATE(MIN(t.FechaOrdenLocal))) AS inicio,
@@ -1000,13 +1007,13 @@ export async function getEventInfo(eventoId: string): Promise<EventInfo | null> 
       FORMAT_DATE('%Y-%m-%d', COALESCE(c.Fecha, DATE(MIN(t.FechaEvento)))) AS evento
     FROM cat c
     LEFT JOIN ${TICKETS} t ON t.EventoID = c.EventoID
-    GROUP BY c.EventoID, c.NombreGlovox, c.venue, c.Fecha, c.dias
+    GROUP BY c.EventoID, c.NombreGlovox, c.venue, c.Fecha, c.dias, c.Pais
     `,
     { id: eventoId },
   );
   if (!rows[0]) return null;
   const r = rows[0];
-  const country = eventoId.startsWith("GLP") ? "PE" : eventoId.startsWith("GLO") ? "CL" : "";
+  const country = countryDePais(normalizarPais(r.pais));
   return {
     eventoId,
     nombre: s(r.nombre),

@@ -5,8 +5,8 @@
  *    mostrar qué precio y volumen tuvo cada tipo×etapa en eventos pasados.
  *  - Postgres (planes): lista y carga los planes editables (working store).
  *
- * El país en BQ se deriva del prefijo de EventoID (GLO=Chile, GLP=Perú), igual
- * que en lib/queries/ticketing.ts. En Postgres el país es el enum CL/PE.
+ * El país en BQ es el del evento (categoriaEvento.Pais, lib/queries/pais-evento.ts),
+ * igual que en lib/queries/ticketing.ts. En Postgres el país es el enum CL/PE.
  */
 import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -18,6 +18,7 @@ import {
   type Country as PgCountry,
 } from "@/db/schema";
 import { query } from "@/lib/bigquery";
+import { andPaisEvento } from "@/lib/queries/pais-evento";
 import { withNeonRetry } from "@/lib/neon-retry";
 import type { Country } from "@/lib/queries/comunidad";
 import { bucketTipo } from "@/lib/ticketing-pricing/optimizer";
@@ -37,9 +38,7 @@ function s(v: unknown): string {
 }
 
 function countryCond(country: Country, col = "evento_id"): string {
-  if (country === "chile") return `AND ${col} LIKE 'GLO%'`;
-  if (country === "peru") return `AND ${col} LIKE 'GLP%'`;
-  return "";
+  return andPaisEvento(country, col);
 }
 
 // ---------- Tipos ----------

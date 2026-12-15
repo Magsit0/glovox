@@ -1,4 +1,5 @@
 import { query } from "@/lib/bigquery";
+import { andPaisEvento } from "@/lib/queries/pais-evento";
 
 const P = process.env.BIGQUERY_PROJECT_ID;
 const TICKETS = `\`${P}.glovox.tickets\``;
@@ -71,12 +72,21 @@ export type MonthlyActivationRow = {
 
 export type Country = "all" | "chile" | "peru";
 
+/** País del evento = categoriaEvento.Pais (lib/queries/pais-evento.ts), no el prefijo del EventoID. */
 function countryFilter(country: Country, alias?: string): string {
-  const col = alias ? `${alias}.EventoID` : "EventoID";
-  if (country === "chile") return `AND ${col} LIKE 'GLO%'`;
-  if (country === "peru") return `AND ${col} LIKE 'GLP%'`;
-  return "";
+  return andPaisEvento(country, alias ? `${alias}.EventoID` : "EventoID");
 }
+
+/**
+ * Un país por EventoID (`pais_evento`: CL, PE, …); deja fuera los eventos con
+ * país ambiguo o vacío. El alias no puede ser `pais`: BigQuery no distingue
+ * mayúsculas y el HAVING leería el MAX en vez de la columna Pais.
+ */
+const PAIS_POR_EVENTO = `
+  SELECT EventoID, MAX(NULLIF(UPPER(TRIM(Pais)), '')) AS pais_evento
+  FROM \`${P}.glovox.categoriaEvento\`
+  GROUP BY EventoID
+  HAVING COUNT(DISTINCT NULLIF(UPPER(TRIM(Pais)), '')) = 1`;
 
 function n(v: unknown): number {
   if (v == null) return 0;
@@ -268,6 +278,8 @@ export async function getEnrichedTopSellers(country: Country = "all"): Promise<E
 
 export type EventSalesRow = {
   evento_id: string;
+  /** categoriaEvento.Pais (CL, PE); "" si el evento no está en el catálogo. */
+  pais: string;
   fecha_evento: string;
   evento: string;
   cantidad: number;
@@ -286,9 +298,11 @@ export async function getEventSales(): Promise<EventSalesRow[]> {
       FROM ${TICKETS}
       WHERE PrecioFinal <> 0
       GROUP BY EventoID
-    )
+    ),
+    pais AS (${PAIS_POR_EVENTO})
     SELECT
       s.EventoID                                              AS evento_id,
+      IFNULL(p.pais_evento, '')                                      AS pais,
       FORMAT_TIMESTAMP('%Y-%m-%d', MIN(s.FechaEvento))       AS fecha_evento,
       MIN(s.Evento)                                           AS evento,
       COUNT(*)                                                AS cantidad,
@@ -297,12 +311,14 @@ export async function getEventSales(): Promise<EventSalesRow[]> {
       ROUND(COUNT(*) / t.CantidadTotal * 100, 0)              AS pct_cantidad
     FROM ${TICKETS} s
     JOIN TotalTickets t ON s.EventoID = t.EventoID
+    LEFT JOIN pais p ON p.EventoID = s.EventoID
     WHERE s.Referido LIKE 'FF%'
-    GROUP BY s.EventoID, t.CantidadTotal, t.TotalPrecioFinal
+    GROUP BY s.EventoID, p.pais_evento, t.CantidadTotal, t.TotalPrecioFinal
     ORDER BY cantidad DESC
   `);
   return rows.map((r) => ({
     evento_id: s(r.evento_id),
+    pais: s(r.pais),
     fecha_evento: s(r.fecha_evento),
     evento: s(r.evento),
     cantidad: n(r.cantidad),
@@ -320,26 +336,21 @@ export type CountryMonthlyRow = {
 };
 
 export async function getMonthlyEarningsByCountry(lockedCountry: string | null = null): Promise<CountryMonthlyRow[]> {
+  // País = categoriaEvento.Pais, no el prefijo GLO/GLP (los IDs de Fever son numéricos).
   const rows = await query<Record<string, unknown>>(`
+    WITH pais AS (${PAIS_POR_EVENTO})
     SELECT
-      FORMAT_DATETIME('%Y-%m', FechaOrdenLocal) AS month,
-      CASE
-        WHEN EventoID LIKE 'GLO%' THEN 'chile'
-        WHEN EventoID LIKE 'GLP%' THEN 'peru'
-      END AS country,
-      COUNT(*)         AS tickets,
-      SUM(PrecioFinal) AS revenue
-    FROM ${TICKETS}
+      FORMAT_DATETIME('%Y-%m', t.FechaOrdenLocal) AS month,
+      CASE p.pais_evento WHEN 'CL' THEN 'chile' WHEN 'PE' THEN 'peru' END AS country,
+      COUNT(*)           AS tickets,
+      SUM(t.PrecioFinal) AS revenue
+    FROM ${TICKETS} t
+    JOIN pais p ON p.EventoID = t.EventoID
     WHERE
-      Referido LIKE 'FF%'
-      AND FechaOrdenLocal >= '2025-01-01'
-      AND (EventoID LIKE 'GLO%' OR EventoID LIKE 'GLP%')
-      ${lockedCountry ? `AND EventoID IN (
-        SELECT EventoID FROM \`${P}.glovox.categoriaEvento\`
-        GROUP BY EventoID
-        HAVING COUNT(DISTINCT NULLIF(UPPER(TRIM(Pais)), '')) = 1
-          AND MAX(NULLIF(UPPER(TRIM(Pais)), '')) = @lockedCountry
-      )` : ""}
+      t.Referido LIKE 'FF%'
+      AND t.FechaOrdenLocal >= '2025-01-01'
+      AND p.pais_evento IN ('CL', 'PE')
+      ${lockedCountry ? "AND p.pais_evento = @lockedCountry" : ""}
     GROUP BY 1, 2
     ORDER BY 1, 2
   `, lockedCountry ? { lockedCountry } : undefined);

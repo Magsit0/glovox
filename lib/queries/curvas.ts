@@ -19,6 +19,7 @@
 import { query } from "@/lib/bigquery";
 import { esVentaSql } from "@/lib/tickets/clase";
 import type { Country } from "@/lib/queries/comunidad";
+import { andPaisEvento, paisEventoCond } from "@/lib/queries/pais-evento";
 
 const P = process.env.BIGQUERY_PROJECT_ID;
 const TICKETS = `\`${P}.glovox.tickets\``;
@@ -83,14 +84,13 @@ export type CurvasFilters = {
 
 /**
  * Condiciones que definen el UNIVERSO de eventos (alias `c` de categoriaEvento):
- * no cancelados y, si corresponde, del país pedido. El país se deriva del
- * prefijo de EventoID (GLO=Chile, GLP=Perú): literal fijo, no entrada de
- * usuario → seguro de interpolar.
+ * no cancelados y, si corresponde, del país pedido. El país es el del evento
+ * (categoriaEvento.Pais, lib/queries/pais-evento.ts), no el prefijo del EventoID.
  */
 function universeConds(country: Country): string[] {
   const conds = ["c.isCanceled IS NOT TRUE"];
-  if (country === "chile") conds.push("c.EventoID LIKE 'GLO%'");
-  if (country === "peru") conds.push("c.EventoID LIKE 'GLP%'");
+  const pais = paisEventoCond(country, "c.EventoID");
+  if (pais) conds.push(pais);
   return conds;
 }
 
@@ -189,10 +189,6 @@ export type CurvaTipoTicketPar = {
 export async function getCurvasEventOptions(
   country: Country = "all",
 ): Promise<CurvaEventOption[]> {
-  let countryCond = "";
-  if (country === "chile") countryCond = "AND t.EventoID LIKE 'GLO%'";
-  if (country === "peru") countryCond = "AND t.EventoID LIKE 'GLP%'";
-
   const rows = await query<Record<string, unknown>>(`
     SELECT
       c.EventoID                                       AS evento_id,
@@ -203,8 +199,8 @@ export async function getCurvasEventOptions(
       ANY_VALUE(c.Temporada)                           AS temporada,
       FORMAT_TIMESTAMP('%Y-%m-%d', MAX(t.FechaEvento)) AS fecha_evento
     FROM ${CATEGORY} c
-    JOIN ${TICKETS} t ON t.EventoID = c.EventoID ${countryCond}
-    WHERE c.isCanceled IS NOT TRUE
+    JOIN ${TICKETS} t ON t.EventoID = c.EventoID
+    WHERE c.isCanceled IS NOT TRUE${andPaisEvento(country, "c.EventoID")}
     GROUP BY c.EventoID
     HAVING fecha_evento IS NOT NULL
     ORDER BY fecha_evento DESC

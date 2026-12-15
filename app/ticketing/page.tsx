@@ -7,6 +7,7 @@ import {
   getTicketingByTipo,
   getTicketingByVipGral,
   getTicketingEventOptions,
+  getEventoPais,
   getTicketingEvolucion,
   getTicketingKpis,
   getTicketingPrecioMatriz,
@@ -15,6 +16,7 @@ import {
   type TicketingEvolucionRow,
   type TicketingFilters,
 } from "@/lib/queries/ticketing";
+import { PAIS_DE_COUNTRY } from "@/lib/queries/pais-evento";
 import { compactCurrency, formatCurrency, formatNumber } from "@/lib/unabase/formatting";
 import TicketingFilters_ from "@/components/ticketing/TicketingFilters";
 import EvolucionChart from "@/components/ticketing/EvolucionChart";
@@ -207,6 +209,7 @@ export default async function TicketingPage({ searchParams }: PageProps) {
   let selectedEventId: string | undefined;
   let defaultEventId: string | undefined;
   let isAll = false;
+  let eventoFueraDelPais: string | null = null;
   try {
     events = await getTicketingEventOptions(country);
 
@@ -232,6 +235,14 @@ export default async function TicketingPage({ searchParams }: PageProps) {
 
     isAll = params.event === "all";
     selectedEventId = isAll ? undefined : params.event || defaultEventId;
+
+    // Evento pedido por URL que no está en el catálogo del país: ¿es de otro
+    // país? (categoriaEvento.Pais; el filtro avisa del choque).
+    const pedido = params.event && params.event !== "all" ? params.event : null;
+    if (pedido && country !== "all" && !events.some((e) => e.eventoId === pedido)) {
+      const pais = await getEventoPais(pedido);
+      if (pais && pais !== PAIS_DE_COUNTRY[country]) eventoFueraDelPais = pedido;
+    }
 
     const filters: TicketingFilters = { ...baseFilters, eventoId: selectedEventId };
 
@@ -300,6 +311,7 @@ export default async function TicketingPage({ searchParams }: PageProps) {
         eventoId={isAll ? "all" : (selectedEventId ?? "")}
         country={country}
         countryLocked={countryLocked}
+        eventoFueraDelPais={eventoFueraDelPais}
         from={baseFilters.from ?? ""}
         to={baseFilters.to ?? ""}
         incluirDevueltos={baseFilters.incluirDevueltos}

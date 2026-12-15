@@ -138,7 +138,7 @@ Event catalog: classifies and groups every event, and links it to its GA4 proper
 
 **Key filters used in dashboards:**
 - `isCanceled IS NOT TRUE` — exclude cancelled events
-- `EventoID LIKE 'GLO%'` / `LIKE 'GLP%'` — country scope (Chile / Perú)
+- `Pais = 'CL'` / `'PE'` — country of the event (`lib/queries/pais-evento.ts`, `lib/scopes.ts`). Never the `GLO`/`GLP` prefix: Fever events have numeric IDs in both countries (777904 = Piknic 2 PE 26-27, 660905 = Bajo Cero 2026), and there are `PPR`/`GLX` IDs in Chile
 - `CategoriaEvento` / `CategoriaEvento2` / `CategoriaEvento3` / `Temporada` — chained event facets in `/marketing/curvas` and `/ticketing`
 
 ---
