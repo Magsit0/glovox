@@ -1,9 +1,7 @@
 import { auth } from "@/lib/auth";
 import { isValidShareToken } from "@/lib/lacava/share-token";
 import { canAccessPath, getUserPermissions } from "@/lib/permissions";
-import { matchDashboardKey } from "@/lib/dashboards-catalog";
 import { DASHBOARD_GROUPS, accessibleMembers } from "@/lib/dashboard-groups";
-import { logDashboardAccess } from "@/lib/dashboard-access-service";
 import { isHomeProposalPath } from "@/lib/home-proposal-access";
 import { NextResponse } from "next/server";
 
@@ -70,36 +68,16 @@ export const proxy = auth((req) => {
       return NextResponse.redirect(homeUrl);
     }
 
-    // Logging centralizado: cualquier path que matchee un entry de
-    // DASHBOARDS_CATALOG queda registrado automáticamente, sin necesidad
-    // de tocar el page.tsx del dashboard.
-    //
-    // IMPORTANTE: skipeamos las requests de prefetch. Next.js prefetchea
-    // los `<Link>` automáticamente (al renderizar la home, por ejemplo)
-    // y eso genera GETs a cada dashboard sin que el usuario realmente
-    // los abra. Sin este filtro, un superadmin con acceso a todo
-    // tendría una "visita" a cada dashboard cada vez que carga la home.
-    //
-    // Fire-and-forget: no bloqueamos la response. El dedupe de 5 min en
-    // logDashboardAccess evita duplicados por refresh / filtros / etc.
-    const userId = req.auth?.user?.userId;
-    const isPrefetch =
-      req.headers.get("next-router-prefetch") === "1" ||
-      req.headers.get("purpose") === "prefetch" ||
-      req.headers.get("sec-purpose")?.includes("prefetch") === true;
-    if (userId && !isPrefetch) {
-      const dashboardKey = matchDashboardKey(pathname);
-      if (dashboardKey) {
-        void logDashboardAccess(userId, dashboardKey, pathname);
-      }
-    }
+    // Las visitas NO se anotan aquí: el proxy no distingue una precarga de Next
+    // 16 de una navegación real (la estrategia "Full" no manda
+    // `next-router-prefetch`). Las anota el navegador al mostrar la página:
+    // components/AccessBeacon.tsx → POST /api/access-log.
   }
 });
 
 export const config = {
   // `proxy` corre siempre en Node.js runtime (no es configurable: declarar
-  // `runtime` acá lanza error). Eso es justo lo que necesitamos para escribir
-  // a Postgres desde logDashboardAccess — postgres-js no corre en Edge.
+  // `runtime` acá lanza error).
   //
   // Keep api/auth excluded from matcher so NextAuth handles OAuth callbacks natively.
   // Other /api/ routes are excluded inside the callback above.

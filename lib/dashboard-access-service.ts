@@ -1,17 +1,20 @@
 /**
- * Servicio para el log de accesos a dashboards.
+ * Escritura del log de accesos a dashboards (`dashboard_access_log`).
  *
- * `logDashboardAccess` se invoca desde un Server Component embebido en cada
- * dashboard y es fire-and-forget: si la inserción falla, el dashboard sigue
- * cargando normal.
+ * Quién la llama: `POST /api/access-log`, que recibe el aviso de
+ * `components/AccessBeacon.tsx` cuando el navegador muestra una página de un
+ * dashboard. Antes la llamaba `proxy.ts` en cada request, y eso anotaba como
+ * visitas las precargas de Next 16: la estrategia "Full" no manda
+ * `next-router-prefetch` y la de PPR manda '2', así que el proxy no las podía
+ * separar de una navegación real (60% del log de nov-dic 2026 eran ráfagas de
+ * 3 o más dashboards en el mismo segundo). Solo el navegador sabe qué se pintó.
  *
- * Las funciones de lectura son consumidas exclusivamente por el panel admin
- * (`/admin/accesos`), que asegura el guard de superadmin antes de llamarlas.
+ * La lectura vive en `lib/dashboard-traffic/` (sesiones, días con uso y
+ * depuración del histórico); este archivo solo escribe.
  */
-import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { db } from "@/db";
-import { dashboardAccessLog, dashboards, users } from "@/db/schema";
-import { ALL_DASHBOARD_KEYS } from "@/lib/dashboards-catalog";
+import { dashboardAccessLog } from "@/db/schema";
 import { ensureDashboardsCatalog } from "@/lib/ensureDashboardsCatalog";
 
 /**
@@ -20,9 +23,23 @@ import { ensureDashboardsCatalog } from "@/lib/ensureDashboardsCatalog";
  *
  * Cubre refrescos, aplicación de filtros, navegación entre subpáginas
  * del mismo dashboard (`/club` → `/club/earnings`). Una sesión continua
- * de uso queda como una sola visita.
+ * de uso queda como una sola visita. No es atómico (dos avisos simultáneos
+ * pueden pasar los dos), pero la lectura agrupa en sesiones y un duplicado no
+ * cambia ninguna cifra.
  */
 const DEDUPE_WINDOW_MINUTES = 5;
+
+/**
+ * Solo producción anota visitas. Previews y el dev local comparten esta misma
+ * base (DATABASE_URL de prod), y su tráfico es de quien desarrolla, no de los
+ * usuarios. `ACCESS_LOG_ENABLED=1` lo activa a mano para probar el registro.
+ */
+export function accessLogEnabled(): boolean {
+  return (
+    process.env.VERCEL_ENV === "production" ||
+    process.env.ACCESS_LOG_ENABLED === "1"
+  );
+}
 
 export async function logDashboardAccess(
   userId: string,
@@ -51,212 +68,4 @@ export async function logDashboardAccess(
       `[dashboard-access-service] insert failed (user=${userId}, dashboard=${dashboardKey}): ${msg}`,
     );
   }
-}
-
-export type AccessLogFilters = {
-  userIds?: string[] | null;
-  dashboardKeys?: string[] | null;
-  from?: Date | null;
-  to?: Date | null;
-  limit: number;
-  offset: number;
-};
-
-export type AccessLogRow = {
-  id: number;
-  accessedAt: Date;
-  userId: string;
-  email: string;
-  dashboardKey: string;
-  dashboardLabel: string;
-  path: string;
-};
-
-export async function getAccessLogs(
-  filters: AccessLogFilters,
-): Promise<{ rows: AccessLogRow[]; total: number }> {
-  const userIds = filters.userIds?.filter(Boolean) ?? [];
-  const dashboardKeys = filters.dashboardKeys?.filter(Boolean) ?? [];
-  const where = and(
-    userIds.length === 1
-      ? eq(dashboardAccessLog.userId, userIds[0])
-      : userIds.length > 1
-        ? inArray(dashboardAccessLog.userId, userIds)
-        : undefined,
-    dashboardKeys.length === 1
-      ? eq(dashboardAccessLog.dashboardKey, dashboardKeys[0])
-      : dashboardKeys.length > 1
-        ? inArray(dashboardAccessLog.dashboardKey, dashboardKeys)
-      : undefined,
-    filters.from ? gte(dashboardAccessLog.accessedAt, filters.from) : undefined,
-    filters.to ? lte(dashboardAccessLog.accessedAt, filters.to) : undefined,
-  );
-
-  const [rowsRaw, countRaw] = await Promise.all([
-    db
-      .select({
-        id: dashboardAccessLog.id,
-        accessedAt: dashboardAccessLog.accessedAt,
-        userId: dashboardAccessLog.userId,
-        email: users.email,
-        dashboardKey: dashboardAccessLog.dashboardKey,
-        dashboardLabel: dashboards.label,
-        path: dashboardAccessLog.path,
-      })
-      .from(dashboardAccessLog)
-      .innerJoin(users, eq(users.id, dashboardAccessLog.userId))
-      .innerJoin(dashboards, eq(dashboards.key, dashboardAccessLog.dashboardKey))
-      .where(where)
-      .orderBy(desc(dashboardAccessLog.accessedAt))
-      .limit(filters.limit)
-      .offset(filters.offset),
-    db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(dashboardAccessLog)
-      .where(where),
-  ]);
-
-  return {
-    rows: rowsRaw,
-    total: Number(countRaw[0]?.count ?? 0),
-  };
-}
-
-export type DashboardSummaryRow = {
-  dashboardKey: string;
-  dashboardLabel: string;
-  sortOrder: number;
-  uniqueUsers30d: number;
-  totalVisits30d: number;
-  lastAccessedAt: Date | null;
-  lastAccessedBy: string | null;
-};
-
-export async function getDashboardAccessSummary(): Promise<
-  DashboardSummaryRow[]
-> {
-  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-
-  try {
-    // 1) Catálogo de dashboards (siempre listamos todos, aunque no tengan logs),
-    // limitado al catálogo en ejecución: la tabla puede tener filas de otro deploy.
-    const allDashboards = await db
-      .select({
-        key: dashboards.key,
-        label: dashboards.label,
-        sortOrder: dashboards.sortOrder,
-      })
-      .from(dashboards)
-      .where(inArray(dashboards.key, [...ALL_DASHBOARD_KEYS]))
-      .orderBy(dashboards.sortOrder);
-
-    // 2) Conteos de visitas/únicos en los últimos 30d (solo dashboards con logs).
-    const counts = await db
-      .select({
-        dashboardKey: dashboardAccessLog.dashboardKey,
-        uniqueUsers30d: sql<number>`count(distinct ${dashboardAccessLog.userId})::int`,
-        totalVisits30d: sql<number>`count(*)::int`,
-      })
-      .from(dashboardAccessLog)
-      .where(gte(dashboardAccessLog.accessedAt, thirtyDaysAgo))
-      .groupBy(dashboardAccessLog.dashboardKey);
-
-    // 3) Último acceso por dashboard (sin filtro temporal).
-    // Usamos max(accessed_at) directamente sobre la columna (Drizzle lo
-    // deserializa como Date). Un `sql<Date>` arbitrario lo devuelve como
-    // string, así que evitamos esa ruta.
-    const lastAccess = await db.execute<{
-      dashboard_key: string;
-      last_accessed_at: Date;
-    }>(sql`
-      select dashboard_key, max(accessed_at) as last_accessed_at
-      from ${dashboardAccessLog}
-      group by dashboard_key
-    `);
-
-    // 4) Email del último accedente por dashboard (vía DISTINCT ON).
-    const lastByDashboard = await db.execute<{
-      dashboard_key: string;
-      email: string;
-    }>(sql`
-      select distinct on (log.dashboard_key)
-        log.dashboard_key, u.email
-      from ${dashboardAccessLog} log
-      inner join ${users} u on u.id = log.user_id
-      order by log.dashboard_key, log.accessed_at desc
-    `);
-
-    const countsByKey = new Map(counts.map((c) => [c.dashboardKey, c]));
-    const lastAccessByKey = new Map<string, Date>();
-    for (const l of lastAccess as unknown as Array<{
-      dashboard_key: string;
-      last_accessed_at: Date | string;
-    }>) {
-      const d =
-        l.last_accessed_at instanceof Date
-          ? l.last_accessed_at
-          : new Date(l.last_accessed_at);
-      lastAccessByKey.set(l.dashboard_key, d);
-    }
-    const emailByKey = new Map<string, string>();
-    for (const r of lastByDashboard as unknown as Array<{
-      dashboard_key: string;
-      email: string;
-    }>) {
-      emailByKey.set(r.dashboard_key, r.email);
-    }
-
-    return allDashboards.map((d) => ({
-      dashboardKey: d.key,
-      dashboardLabel: d.label,
-      sortOrder: d.sortOrder,
-      uniqueUsers30d: countsByKey.get(d.key)?.uniqueUsers30d ?? 0,
-      totalVisits30d: countsByKey.get(d.key)?.totalVisits30d ?? 0,
-      lastAccessedAt: lastAccessByKey.get(d.key) ?? null,
-      lastAccessedBy: emailByKey.get(d.key) ?? null,
-    }));
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    const cause =
-      err instanceof Error && (err as { cause?: unknown }).cause
-        ? (err as { cause?: unknown }).cause
-        : null;
-    console.error(
-      `[dashboard-access-service] getDashboardAccessSummary failed: ${msg}`,
-      cause ?? "",
-    );
-    throw err;
-  }
-}
-
-export type TopUserRow = {
-  userId: string;
-  email: string;
-  visits: number;
-  lastAccessedAt: Date;
-};
-
-export async function getTopUsersForDashboard(
-  dashboardKey: string,
-  limit: number = 5,
-): Promise<TopUserRow[]> {
-  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-  return db
-    .select({
-      userId: dashboardAccessLog.userId,
-      email: users.email,
-      visits: sql<number>`count(*)::int`,
-      lastAccessedAt: sql<Date>`max(${dashboardAccessLog.accessedAt})`,
-    })
-    .from(dashboardAccessLog)
-    .innerJoin(users, eq(users.id, dashboardAccessLog.userId))
-    .where(
-      and(
-        eq(dashboardAccessLog.dashboardKey, dashboardKey),
-        gte(dashboardAccessLog.accessedAt, thirtyDaysAgo),
-      ),
-    )
-    .groupBy(dashboardAccessLog.userId, users.email)
-    .orderBy(desc(sql`count(*)`))
-    .limit(limit);
 }

@@ -3,6 +3,7 @@ import { Montserrat } from "next/font/google";
 import { auth } from "@/lib/auth";
 import SuperadminPendingsFab from "@/components/SuperadminPendingsFab";
 import NavigationFeedback from "@/components/NavigationFeedback";
+import AccessBeacon from "@/components/AccessBeacon";
 import "./globals.css";
 
 const montserrat = Montserrat({
@@ -36,6 +37,7 @@ export default async function RootLayout({
           Skip to main content
         </a>
         <NavigationFeedback />
+        <AccessBeacon enabled={Boolean(session?.user?.userId)} />
         {children}
         <SuperadminPendingsFab role={role} />
       </body>

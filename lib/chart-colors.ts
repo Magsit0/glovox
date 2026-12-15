@@ -104,3 +104,14 @@ export const legendProps = {
 
 // chroma necesita colores concretos: va con el hex claro, no con el token.
 export const heatmapScale = chroma.scale([LIGHT_HEX.canvas, BRAND.purple]).mode("lab");
+
+/**
+ * Rampa secuencial de un solo tono (morado), clara → oscura, para "cuánto" en
+ * celdas: mapa de calor y matriz de /admin/accesos. Validada con el validador de
+ * dataviz (`--ordinal`, fondo blanco): tono único, luminosidad monótona, pasos
+ * ≥ 0.06 y el extremo claro con contraste ≥ 2:1. /admin no tiene modo oscuro;
+ * si alguna vez lo tiene, esta rampa necesita su versión validada contra #242424.
+ */
+export const USAGE_RAMP = ["#ADA8F9", "#8B84EE", "#6E67C4", "#4A42A8"] as const;
+/** Celda en cero de la rampa: un paso fuera de la superficie, no un color. */
+export const USAGE_ZERO = "#F3F3F3";
