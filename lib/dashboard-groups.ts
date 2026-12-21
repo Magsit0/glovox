@@ -15,7 +15,6 @@
  * del switcher).
  */
 import { canAccessPath, type DashboardPermissions } from "@/lib/permissions";
-import { LANZAMIENTOS_URL } from "@/lib/lanzamientos";
 
 export interface GroupMember {
   /** key del dashboard en el catálogo / DB */
@@ -28,10 +27,6 @@ export interface GroupMember {
   description: string;
   /** key del ICON_MAP (ver components/HomeDashboards.tsx) */
   icon: string;
-  /** URL fuera de data.glovox.io (p. ej. un artefacto de Claude). Si está, la
-   *  sub-card y la pestaña abren esta URL en otra pestaña; `path` sigue siendo
-   *  la ruta que se chequea con canAccessPath y que redirige a la misma URL. */
-  external?: string;
   /** Color del icono en la sub-card del hub (estilo brutalista de la home) */
   accentClass: string;
   accentText: string;
@@ -121,17 +116,6 @@ export const MARKETING_GROUP: DashboardGroup = {
         "Lista de contacto de asistentes (nombre, email y teléfono nominado) por evento, ventas y cortesías, con CSV descargable.",
       icon: "book-user",
       accentClass: "bg-[#8E24AA]",
-      accentText: "text-white",
-    },
-    {
-      key: "marketing.lanzamientos",
-      label: "LANZAMIENTOS",
-      path: "/marketing/lanzamientos",
-      external: LANZAMIENTOS_URL,
-      description:
-        "Organizador de lanzamientos en Claude: Gantt de eventos con aviso a marcas, STD, ticketera y venta, checklist por evento, correos y KPIs. Se abre en Claude.",
-      icon: "calendar-range",
-      accentClass: "bg-[#0077B6]",
       accentText: "text-white",
     },
     {

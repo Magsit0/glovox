@@ -93,22 +93,6 @@ export const DASHBOARDS_CATALOG: readonly DashboardCatalogEntry[] = [
     accentText: "text-white",
   },
   {
-    // No es un dashboard del repo: /marketing/lanzamientos redirige al
-    // artefacto de Claude «Lanzamientos glovox» (lib/lanzamientos.ts). Está en
-    // el catálogo para darlo por usuario desde el admin.
-    key: "marketing.lanzamientos",
-    pathPrefix: "/marketing/lanzamientos",
-    label: "Lanzamientos",
-    appliesCountryScope: false,
-    sortOrder: 29,
-    title: "LANZAMIENTOS",
-    description:
-      "Organizador de lanzamientos en Claude: Gantt de eventos con aviso a marcas, STD, ticketera y venta, checklist por evento, correos y KPIs.",
-    icon: "calendar-range",
-    accentClass: "bg-[#0077B6]",
-    accentText: "text-white",
-  },
-  {
     key: "lacava",
     pathPrefix: "/lacava",
     label: "La Cava",
