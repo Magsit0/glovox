@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ViewTransition } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, ExternalLink } from "lucide-react";
 import {
   NAV_BACK,
   NAV_FORWARD,
@@ -113,13 +113,8 @@ export default function GroupHub({ group, members, children, accion }: Props) {
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {members.map((m) => {
               const Icon = GROUP_ICON_MAP[m.icon] ?? FALLBACK_GROUP_ICON;
-              return (
-                <Link
-                  key={m.key}
-                  href={m.path}
-                  transitionTypes={[NAV_FORWARD]}
-                  className={t.card}
-                >
+              const body = (
+                <>
                   <div className="mb-4 flex items-center gap-4">
                     <div className={`${t.cardTile} ${m.accentClass}`}>
                       <Icon size={24} className={m.accentText} strokeWidth={2.5} />
@@ -128,9 +123,37 @@ export default function GroupHub({ group, members, children, accion }: Props) {
                   </div>
                   <p className={t.cardDesc}>{m.description}</p>
                   <div className={t.cardCta}>
-                    Abrir
-                    <ArrowRight size={14} strokeWidth={2.5} />
+                    {m.external ? "Abrir en Claude" : "Abrir"}
+                    {m.external ? (
+                      <ExternalLink size={14} strokeWidth={2.5} />
+                    ) : (
+                      <ArrowRight size={14} strokeWidth={2.5} />
+                    )}
                   </div>
+                </>
+              );
+              // Fuera de data.glovox.io: otra pestaña, sin view transition.
+              if (m.external) {
+                return (
+                  <a
+                    key={m.key}
+                    href={m.external}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={t.card}
+                  >
+                    {body}
+                  </a>
+                );
+              }
+              return (
+                <Link
+                  key={m.key}
+                  href={m.path}
+                  transitionTypes={[NAV_FORWARD]}
+                  className={t.card}
+                >
+                  {body}
                 </Link>
               );
             })}

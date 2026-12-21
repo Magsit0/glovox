@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { ExternalLink } from "lucide-react";
 import {
   NAV_BACK,
   NAV_FORWARD,
@@ -108,6 +109,23 @@ export default function GroupNav({ group, active, members }: Props) {
               <span key={m.key} aria-current="page" className={t.tabActive}>
                 {label}
               </span>
+            );
+          }
+
+          // Fuera de data.glovox.io (artefacto de Claude): otra pestaña.
+          if (m.external) {
+            return (
+              <a
+                key={m.key}
+                href={m.external}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`${t.tabInactive} gap-1.5`}
+              >
+                {label}
+                <ExternalLink size={12} strokeWidth={2.5} aria-hidden="true" />
+                <span className="sr-only">(se abre en otra pestaña)</span>
+              </a>
             );
           }
 
