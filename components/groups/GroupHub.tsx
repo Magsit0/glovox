@@ -113,13 +113,8 @@ export default function GroupHub({ group, members, children, accion }: Props) {
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {members.map((m) => {
               const Icon = GROUP_ICON_MAP[m.icon] ?? FALLBACK_GROUP_ICON;
-              return (
-                <Link
-                  key={m.key}
-                  href={m.path}
-                  transitionTypes={[NAV_FORWARD]}
-                  className={t.card}
-                >
+              const body = (
+                <>
                   <div className="mb-4 flex items-center gap-4">
                     <div className={`${t.cardTile} ${m.accentClass}`}>
                       <Icon size={24} className={m.accentText} strokeWidth={2.5} />
@@ -131,6 +126,25 @@ export default function GroupHub({ group, members, children, accion }: Props) {
                     Abrir
                     <ArrowRight size={14} strokeWidth={2.5} />
                   </div>
+                </>
+              );
+              // La ruta redirige fuera de data.glovox.io: navegación completa
+              // (<a>), sin prefetch ni view transition.
+              if (m.external) {
+                return (
+                  <a key={m.key} href={m.path} className={t.card}>
+                    {body}
+                  </a>
+                );
+              }
+              return (
+                <Link
+                  key={m.key}
+                  href={m.path}
+                  transitionTypes={[NAV_FORWARD]}
+                  className={t.card}
+                >
+                  {body}
                 </Link>
               );
             })}

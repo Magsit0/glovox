@@ -111,6 +111,15 @@ export default function GroupNav({ group, active, members }: Props) {
             );
           }
 
+          // La ruta redirige fuera de data.glovox.io: navegación completa.
+          if (m.external) {
+            return (
+              <a key={m.key} href={m.path} className={t.tabInactive}>
+                {label}
+              </a>
+            );
+          }
+
           // Adelante si la tab está a la derecha de la activa, atrás si está a
           // la izquierda: el slide del contenido respeta la dirección.
           const dir = i > activeIdx ? NAV_FORWARD : NAV_BACK;
