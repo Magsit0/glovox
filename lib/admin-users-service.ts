@@ -16,6 +16,7 @@ import {
   users,
   type Country,
   type Role,
+  type Team,
 } from "@/db/schema";
 import { ALL_DASHBOARD_KEYS } from "@/lib/dashboards-catalog";
 
@@ -24,6 +25,7 @@ export type AdminUserRow = {
   email: string;
   role: Role;
   country: Country | null;
+  team: Team | null;
   revokedAt: Date | null;
   createdAt: Date;
   dashboardKeys: string[];
@@ -62,6 +64,7 @@ export async function listUsers(): Promise<AdminUserRow[]> {
       email: users.email,
       role: users.role,
       country: users.country,
+      team: users.team,
       revokedAt: users.revokedAt,
       createdAt: users.createdAt,
       dashboardKey: userDashboardAccess.dashboardKey,
@@ -77,6 +80,7 @@ export async function listUsers(): Promise<AdminUserRow[]> {
       email: r.email,
       role: r.role,
       country: r.country,
+      team: r.team,
       revokedAt: r.revokedAt,
       createdAt: r.createdAt,
       dashboardKeys: [],
@@ -114,6 +118,7 @@ export type CreateUserInput = {
   email: string;
   role: Role;
   country: Country | null;
+  team: Team | null;
   dashboardKeys: string[];
 };
 
@@ -128,6 +133,7 @@ export async function createUser(
       email: input.email,
       role: input.role,
       country: input.country,
+      team: input.team,
       createdBy: actorId,
     })
     .returning({ id: users.id });
@@ -146,6 +152,7 @@ export async function createUser(
     email: input.email,
     role: input.role,
     country: input.country,
+    team: input.team,
     dashboardKeys: input.dashboardKeys,
   });
   return { id: row.id };
@@ -162,6 +169,20 @@ export async function setUserCountry(
     .set({ country, updatedAt: new Date() })
     .where(eq(users.id, userId));
   await logAudit(actorId, "user.country", userId, { country });
+}
+
+// El equipo solo describe a la persona: no cambia permisos ni la sesión.
+export async function setUserTeam(
+  actorEmail: string,
+  userId: string,
+  team: Team | null,
+): Promise<void> {
+  const actorId = await findUserIdByEmail(actorEmail);
+  await db
+    .update(users)
+    .set({ team, updatedAt: new Date() })
+    .where(eq(users.id, userId));
+  await logAudit(actorId, "user.team", userId, { team });
 }
 
 export async function setUserRole(

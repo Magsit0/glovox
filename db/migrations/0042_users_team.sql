@@ -1,0 +1,2 @@
+CREATE TYPE "data"."team" AS ENUM('gerencia', 'produccion', 'admin_finanzas', 'marketing', 'data_tech', 'operaciones', 'creatividad');--> statement-breakpoint
+ALTER TABLE "data"."users" ADD COLUMN "team" "data"."team";

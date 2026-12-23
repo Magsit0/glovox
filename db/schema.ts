@@ -36,6 +36,18 @@ export const dataSchema = pgSchema("data");
 export const roleEnum = dataSchema.enum("user_role", ["superadmin", "user"]);
 export const countryEnum = dataSchema.enum("country", ["CL", "PE"]);
 export const pendingStatusEnum = dataSchema.enum("pending_status", ["pending", "done"]);
+// Equipo interno de Glovox. Solo describe a la persona (no da ni quita
+// permisos); null = sin equipo (externos, cuentas compartidas o sin clasificar).
+// Etiquetas y orden de la UI en lib/teams.ts.
+export const teamEnum = dataSchema.enum("team", [
+  "gerencia",
+  "produccion",
+  "admin_finanzas",
+  "marketing",
+  "data_tech",
+  "operaciones",
+  "creatividad",
+]);
 
 export const users = dataSchema.table("users", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -43,6 +55,7 @@ export const users = dataSchema.table("users", {
   role: roleEnum("role").notNull().default("user"),
   // null = sin restricción de país (acceso global)
   country: countryEnum("country"),
+  team: teamEnum("team"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
@@ -923,4 +936,5 @@ export type EditorCapacidad = typeof editoresCapacidad.$inferSelect;
 
 export type Role = (typeof roleEnum.enumValues)[number];
 export type Country = (typeof countryEnum.enumValues)[number];
+export type Team = (typeof teamEnum.enumValues)[number];
 export type PendingStatus = (typeof pendingStatusEnum.enumValues)[number];

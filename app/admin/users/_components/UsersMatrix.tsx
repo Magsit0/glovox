@@ -10,9 +10,11 @@ import {
   setCountryAction,
   setDashboardsAction,
   setRoleAction,
+  setTeamAction,
 } from "../actions";
-import type { Country, Role } from "@/db/schema";
+import type { Country, Role, Team } from "@/db/schema";
 import { DASHBOARD_GROUPS, byLabel } from "@/lib/dashboard-groups";
+import { NO_TEAM_LABEL, TEAMS } from "@/lib/teams";
 
 type DashboardCatalog = {
   key: string;
@@ -27,6 +29,7 @@ type UserRow = {
   email: string;
   role: Role;
   country: Country | null;
+  team: Team | null;
   revokedAt: string | null;
   createdAt: string;
   dashboardKeys: string[];
@@ -36,6 +39,12 @@ const COUNTRY_OPTIONS: { value: string; label: string }[] = [
   { value: "", label: "Sin restricción" },
   { value: "CL", label: "🇨🇱 CL" },
   { value: "PE", label: "🇵🇪 PE" },
+];
+
+// "" = sin equipo (externos, cuentas compartidas o aun sin clasificar).
+const TEAM_OPTIONS: { value: string; label: string }[] = [
+  { value: "", label: NO_TEAM_LABEL },
+  ...TEAMS,
 ];
 
 // Celda de encabezado inmovilizada: fondo opaco propio (el bg del <tr> no viaja
@@ -153,8 +162,8 @@ export function UsersMatrix({
       ),
     [segments],
   );
-  // Email + Rol + Pais + Estado + accion, mas una columna por dashboard.
-  const totalCols = 5 + columns.length;
+  // Email + Rol + Pais + Equipo + Estado + accion, mas una columna por dashboard.
+  const totalCols = 6 + columns.length;
   // A quienes alcanza "+ Todos": activos con rol user. Los superadmin ya tienen
   // acceso implicito y los revocados no se tocan (mismo criterio que el servidor).
   const eligibleUsers = useMemo(
@@ -234,6 +243,9 @@ export function UsersMatrix({
               </th>
               <th rowSpan={2} className={`${HEAD_CELL} px-4 py-3 align-bottom`}>
                 País
+              </th>
+              <th rowSpan={2} className={`${HEAD_CELL} px-4 py-3 align-bottom`}>
+                Equipo
               </th>
               {segments.map((seg) => (
                 <th
@@ -441,6 +453,29 @@ function UserMatrixRow({
         </select>
       </td>
 
+      <td className={`${cell} px-4 py-3`}>
+        <select
+          value={user.team ?? ""}
+          disabled={disabled || isRevoked}
+          onChange={(e) =>
+            run(() =>
+              setTeamAction(
+                user.id,
+                e.currentTarget.value === "" ? null : e.currentTarget.value,
+              ),
+            )
+          }
+          aria-label={`Equipo de ${user.email}`}
+          className={`rounded-md border border-[#E5E5E5] bg-white px-2 py-1 text-xs ${user.team ? "" : "text-[#999999]"}`}
+        >
+          {TEAM_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value} className="text-[#333333]">
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      </td>
+
       {columns.map(({ dashboard: d, segmentStart }) => (
         <td
           key={d.key}
@@ -517,12 +552,14 @@ function AddUserForm({
     email: string;
     role: Role;
     country: Country | null;
+    team: Team | null;
     dashboardKeys: string[];
   }) => void;
 }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("user");
   const [country, setCountry] = useState<string>("");
+  const [team, setTeam] = useState<string>("");
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
 
   const submit = (e: React.FormEvent) => {
@@ -532,6 +569,7 @@ function AddUserForm({
       email: email.trim(),
       role,
       country: country === "" ? null : (country as Country),
+      team: team === "" ? null : (team as Team),
       dashboardKeys: Array.from(selectedKeys),
     });
   };
@@ -553,7 +591,7 @@ function AddUserForm({
       <h2 className="mb-4 font-display text-lg font-bold text-[#333333]">
         Agregar usuario
       </h2>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
         <label className="flex flex-col gap-1 text-xs text-[#666666]">
           Email
           <input
@@ -584,6 +622,20 @@ function AddUserForm({
             className="rounded-md border border-[#E5E5E5] bg-white px-3 py-2 text-sm"
           >
             {COUNTRY_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-[#666666]">
+          Equipo
+          <select
+            value={team}
+            onChange={(e) => setTeam(e.target.value)}
+            className="rounded-md border border-[#E5E5E5] bg-white px-3 py-2 text-sm"
+          >
+            {TEAM_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>

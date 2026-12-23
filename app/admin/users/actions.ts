@@ -10,9 +10,11 @@ import {
   setUserCountry,
   setUserDashboards,
   setUserRole,
+  setUserTeam,
   type CreateUserInput,
 } from "@/lib/admin-users-service";
-import type { Country, Role } from "@/db/schema";
+import type { Country, Role, Team } from "@/db/schema";
+import { isTeam } from "@/lib/teams";
 import { EditoresError, esCapacidad, setEditores } from "@/lib/editores-capacidad";
 
 const ROLES: Role[] = ["superadmin", "user"];
@@ -30,9 +32,21 @@ function asCountry(v: unknown): Country | null {
   throw new Error(`País inválido: ${String(v)}`);
 }
 
+function asTeam(v: unknown): Team | null {
+  if (v === "" || v === null || v === undefined) return null;
+  if (isTeam(v)) return v;
+  throw new Error(`Equipo inválido: ${String(v)}`);
+}
+
 export async function createUserAction(input: CreateUserInput) {
   const ctx = await requireSuperadmin();
-  await createUser(ctx.email, input);
+  await createUser(ctx.email, { ...input, team: asTeam(input.team) });
+  revalidatePath("/admin/users");
+}
+
+export async function setTeamAction(userId: string, team: string | null) {
+  const ctx = await requireSuperadmin();
+  await setUserTeam(ctx.email, userId, asTeam(team));
   revalidatePath("/admin/users");
 }
 

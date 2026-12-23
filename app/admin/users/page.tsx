@@ -30,6 +30,7 @@ export default async function AdminUsersPage() {
     email: u.email,
     role: u.role,
     country: u.country,
+    team: u.team,
     revokedAt: u.revokedAt ? u.revokedAt.toISOString() : null,
     createdAt: u.createdAt.toISOString(),
     dashboardKeys: u.dashboardKeys,
