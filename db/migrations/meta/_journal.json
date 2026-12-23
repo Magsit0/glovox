@@ -302,6 +302,13 @@
       "when": 1798034713743,
       "tag": "0042_users_team",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798040947498,
+      "tag": "0043_team_marcas",
+      "breakpoints": true
     }
   ]
 }

@@ -15,6 +15,7 @@ export const TEAMS: readonly { value: Team; label: string }[] = [
   { value: "data_tech", label: "Data y tech" },
   { value: "operaciones", label: "Operaciones" },
   { value: "creatividad", label: "Creatividad" },
+  { value: "marcas", label: "Marcas" },
 ];
 
 export const NO_TEAM_LABEL = "Sin equipo";

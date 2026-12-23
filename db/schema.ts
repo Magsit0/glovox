@@ -47,6 +47,7 @@ export const teamEnum = dataSchema.enum("team", [
   "data_tech",
   "operaciones",
   "creatividad",
+  "marcas",
 ]);
 
 export const users = dataSchema.table("users", {

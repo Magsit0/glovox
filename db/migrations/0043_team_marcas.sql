@@ -1,0 +1,1 @@
+ALTER TYPE "data"."team" ADD VALUE 'marcas';
